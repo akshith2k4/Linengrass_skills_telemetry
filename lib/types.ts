@@ -109,6 +109,7 @@ export type SessionTurn = {
   harness: string;
   repo: string | null;
   prompt: string | null;
+  assistantResponse: string | null;
   skills: string[];
   models: string[];
   wallTimeMs: number | null;

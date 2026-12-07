@@ -45,10 +45,11 @@ async function insertRun(run: NormalizedRun): Promise<void> {
        model_configured, models_used, skills_used, prompt_preview, wall_time_ms,
        turn_input_tokens, turn_cache_tokens, turn_output_tokens,
        session_input_tokens, session_cache_tokens, session_output_tokens,
-       turn_tool_calls, session_tool_calls, termination_reason, estimated_cost_usd
+       turn_tool_calls, session_tool_calls, termination_reason, estimated_cost_usd,
+       assistant_response
      ) VALUES (
        coalesce($1, now()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-       $14, $15, $16, $17, $18, $19, $20, $21, $22, $23
+       $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24
      )`,
     [
       run.createdAt,
@@ -74,6 +75,7 @@ async function insertRun(run: NormalizedRun): Promise<void> {
       run.sessionToolCalls,
       run.terminationReason,
       cost,
+      run.assistantResponse,
     ],
   );
 }

@@ -119,6 +119,9 @@ export default async function SessionDetailPage({
                 <div className="timeline-prompt">
                   {t.prompt || <span className="dim">No prompt captured</span>}
                 </div>
+                {t.assistantResponse ? (
+                  <div className="timeline-response">{t.assistantResponse}</div>
+                ) : null}
                 <div className="timeline-skills">
                   <SkillChips skills={t.skills} max={8} />
                 </div>

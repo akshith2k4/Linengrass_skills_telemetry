@@ -16,6 +16,7 @@ export type NormalizedRun = {
   modelsUsed: string[];
   skillsUsed: string[];
   promptPreview: string | null;
+  assistantResponse: string | null;
   wallTimeMs: number | null;
   turnInputTokens: number;
   turnCacheTokens: number;
@@ -132,6 +133,10 @@ export function normalizeTelemetry(body: unknown): NormalizedRun {
     modelsUsed: models,
     skillsUsed: strArray(p.skills_used ?? p.skillsUsed ?? p.skills),
     promptPreview: str(p.prompt_preview ?? p.promptPreview ?? p.lastUserInput, 500),
+    assistantResponse: str(
+      p.assistant_response ?? p.assistantResponse ?? p.answer ?? p.response,
+      20000,
+    ),
     wallTimeMs: (() => {
       const ms = firstNum(p.wall_time_ms, p.wallTimeMs, p.duration_ms);
       if (ms > 0) return ms;

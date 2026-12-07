@@ -388,7 +388,8 @@ export async function getSessions(filters: Filters): Promise<SessionRow[]> {
 export async function getSessionTurns(conversationId: string): Promise<SessionTurn[]> {
   const { rows } = await getPool().query(
     `SELECT
-       id, created_at, user_name, harness, repo, prompt_preview, skills_used, models_used,
+       id, created_at, user_name, harness, repo, prompt_preview, assistant_response,
+       skills_used, models_used,
        wall_time_ms, turn_input_tokens, turn_cache_tokens, turn_output_tokens,
        turn_tool_calls, termination_reason, estimated_cost_usd
      FROM agent_runs
@@ -407,6 +408,7 @@ export async function getSessionTurns(conversationId: string): Promise<SessionTu
       harness: String(r.harness),
       repo: (r.repo as string | null) ?? null,
       prompt: (r.prompt_preview as string | null) ?? null,
+      assistantResponse: (r.assistant_response as string | null) ?? null,
       skills: Array.isArray(r.skills_used) ? (r.skills_used as string[]) : [],
       models: Array.isArray(r.models_used) ? (r.models_used as string[]) : [],
       wallTimeMs: numOrNull(r.wall_time_ms),

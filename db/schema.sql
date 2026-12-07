@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   models_used         TEXT[] NOT NULL DEFAULT '{}',
   skills_used         TEXT[] NOT NULL DEFAULT '{}',
   prompt_preview      TEXT,
+  assistant_response  TEXT,
 
   -- Performance & cost
   wall_time_ms        INTEGER,
@@ -35,6 +36,9 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   -- Outcome
   termination_reason  TEXT                    -- 'NO_TOOL_CALL' | 'USER_CANCELED' | 'ERROR'
 );
+
+-- Existing databases predate the assistant answer column; keep migrations idempotent.
+ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS assistant_response TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_runs_created_at ON agent_runs (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_runs_user       ON agent_runs (user_name);

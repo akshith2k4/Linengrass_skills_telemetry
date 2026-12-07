@@ -73,7 +73,8 @@ Accepted shape (all fields optional except the body being a JSON object):
   "turn_tool_calls": 6,
   "session_tool_calls": 22,
   "termination_reason": "NO_TOOL_CALL",
-  "prompt_preview": "Add cache-hit ratio to the harness table"
+  "prompt_preview": "Add cache-hit ratio to the harness table",
+  "assistant_response": "Added the cache-hit ratio column to the harness table..."
 }
 ```
 

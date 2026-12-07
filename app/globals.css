@@ -1198,6 +1198,32 @@ td.meter-col {
   color: var(--text);
 }
 
+.timeline-response {
+  margin-top: 9px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--accent);
+  background: var(--panel-2);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.timeline-response::before {
+  content: "AI answer";
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+
 .timeline-skills {
   margin-top: 8px;
 }
