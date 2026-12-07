@@ -116,62 +116,84 @@ function pickHarness() {
   return pickWeighted(HARNESSES.map((h) => [h, h.weight]));
 }
 
-const RUNS = 600;
+const SESSION_COUNT = 130;
 const rows = [];
 
-for (let i = 0; i < RUNS; i++) {
+for (let s = 0; s < SESSION_COUNT; s++) {
   const user = USERS[randInt(0, USERS.length - 1)];
   const harness = pickHarness();
   const repo = REPOS[randInt(0, REPOS.length - 1)];
   const model = harness.models[randInt(0, harness.models.length - 1)];
+  const conversationId = randomUUID();
+  const sessionPrompt = PROMPTS[randInt(0, PROMPTS.length - 1)];
 
-  // Spread over 30 days, slightly biased toward recent turns.
-  const ageDays = Math.pow(Math.random(), 1.35) * 30;
-  const createdAt = new Date(Date.now() - ageDays * 86_400_000 - randInt(0, 86_400) * 1000);
+  // Spread sessions over 30 days, slightly biased toward recent turns.
+  const startedAt =
+    Date.now() - Math.pow(Math.random(), 1.35) * 30 * 86_400_000 - randInt(0, 86_400) * 1000;
+  const turnCount = randInt(1, 9);
+  let cursor = startedAt;
+  let sessionInput = 0;
+  let sessionCache = 0;
+  let sessionOutput = 0;
 
-  const input = randInt(1_500, 90_000);
-  const cache = Math.random() < 0.72 ? Math.round(input * rand(0.1, 0.85)) : 0;
-  const output = randInt(180, 9_000);
-  const sessionInput = input + randInt(0, 140_000);
-  const sessionCache = cache + randInt(0, 220_000);
-  const sessionOutput = output + randInt(0, 16_000);
+  for (let t = 0; t < turnCount; t++) {
+    cursor += randInt(20, 900) * 1000;
+    const createdAt = new Date(Math.min(cursor, Date.now()));
 
-  const skillCount = Math.random() < 0.14 ? 0 : randInt(1, 3);
-  const skills = [];
-  while (skills.length < skillCount) {
-    const skill = pickWeighted(SKILLS);
-    if (!skills.includes(skill)) skills.push(skill);
+    const input = randInt(1_500, 90_000);
+    const cache = Math.random() < 0.72 ? Math.round(input * rand(0.1, 0.85)) : 0;
+    const output = randInt(180, 9_000);
+    sessionInput += input;
+    sessionCache += cache;
+    sessionOutput += output;
+
+    const skillCount = Math.random() < 0.14 ? 0 : randInt(1, 3);
+    const skills = [];
+    while (skills.length < skillCount) {
+      const skill = pickWeighted(SKILLS);
+      if (!skills.includes(skill)) skills.push(skill);
+    }
+
+    const roll = Math.random();
+    const termination =
+      t === turnCount - 1
+        ? roll < 0.84
+          ? "NO_TOOL_CALL"
+          : roll < 0.94
+            ? "USER_CANCELED"
+            : "ERROR"
+        : roll < 0.9
+          ? "NO_TOOL_CALL"
+          : roll < 0.97
+            ? "USER_CANCELED"
+            : "ERROR";
+
+    rows.push([
+      createdAt,
+      user.name,
+      user.email,
+      user.name,
+      harness.name,
+      repo,
+      `/Users/${user.name}/LG/${repo}`,
+      conversationId,
+      model,
+      [model],
+      skills,
+      t === 0 ? sessionPrompt : PROMPTS[randInt(0, PROMPTS.length - 1)],
+      termination === "USER_CANCELED" ? randInt(800, 20_000) : randInt(2_500, 320_000),
+      input,
+      cache,
+      output,
+      sessionInput,
+      sessionCache,
+      sessionOutput,
+      randInt(1, 30),
+      randInt(10, 240),
+      termination,
+      cost(model, input, cache, output),
+    ]);
   }
-
-  const roll = Math.random();
-  const termination =
-    roll < 0.82 ? "NO_TOOL_CALL" : roll < 0.92 ? "USER_CANCELED" : "ERROR";
-
-  rows.push([
-    createdAt,
-    user.name,
-    user.email,
-    user.name,
-    harness.name,
-    repo,
-    `/Users/${user.name}/LG/${repo}`,
-    randomUUID(),
-    model,
-    [model],
-    skills,
-    PROMPTS[randInt(0, PROMPTS.length - 1)],
-    termination === "USER_CANCELED" ? randInt(800, 20_000) : randInt(2_500, 320_000),
-    input,
-    cache,
-    output,
-    sessionInput,
-    sessionCache,
-    sessionOutput,
-    randInt(1, 30),
-    randInt(10, 240),
-    termination,
-    cost(model, input, cache, output),
-  ]);
 }
 
 const INSERT = `INSERT INTO agent_runs (

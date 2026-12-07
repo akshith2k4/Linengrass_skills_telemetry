@@ -13,12 +13,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="topbar">
           <div className="shell topbar-inner">
-            <Link className="brand" href="/">
-              <span className="brand-mark">LG</span>
-              <span className="brand-name">Linengrass</span>
-              <span className="brand-div">/</span>
-              <span className="brand-section">telemetry</span>
-            </Link>
+            <div className="topbar-left">
+              <Link className="brand" href="/">
+                <span className="brand-mark">LG</span>
+                <span className="brand-name">Linengrass</span>
+                <span className="brand-div">/</span>
+                <span className="brand-section">telemetry</span>
+              </Link>
+              <nav className="topnav">
+                <Link className="topnav-link" href="/">
+                  Sessions
+                </Link>
+                <Link className="topnav-link" href="/analytics">
+                  Analytics
+                </Link>
+              </nav>
+            </div>
             <div className="topbar-right">
               <span className="live-dot" />
               <span className="topbar-note">internal · agent runs</span>

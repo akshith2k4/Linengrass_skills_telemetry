@@ -7,6 +7,7 @@ export type Filters = {
 
 export type Summary = {
   runs: number;
+  sessions: number;
   users: number;
   repos: number;
   avgWallMs: number | null;
@@ -82,6 +83,42 @@ export type TurnRow = {
   prompt: string | null;
   conversationId: string;
   terminationReason: string | null;
+};
+
+export type SessionRow = {
+  conversationId: string;
+  userName: string;
+  repo: string | null;
+  harness: string;
+  modelsUsed: string[];
+  skillsUsed: string[];
+  turnCount: number;
+  totalWallMs: number | null;
+  totalTokens: number;
+  totalCost: number | null;
+  firstPrompt: string | null;
+  lastStatus: string | null;
+  startedAt: string;
+  lastActiveAt: string;
+};
+
+export type SessionTurn = {
+  id: string;
+  createdAt: string;
+  user: string;
+  harness: string;
+  repo: string | null;
+  prompt: string | null;
+  skills: string[];
+  models: string[];
+  wallTimeMs: number | null;
+  inputTokens: number;
+  cacheTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  toolCalls: number;
+  terminationReason: string | null;
+  costUsd: number | null;
 };
 
 export type FilterOptions = {
