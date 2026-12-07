@@ -1,0 +1,44 @@
+-- Linengrass agent telemetry schema (Postgres / Supabase).
+-- One row per agent turn, shipped by scripts/telemetry_hook.py.
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  -- Who & where
+  user_name           TEXT NOT NULL,
+  user_email          TEXT,
+  os_user             TEXT,
+  harness             TEXT NOT NULL,          -- 'antigravity' | 'claude-code' | 'codex'
+  repo                TEXT,
+  cwd                 TEXT,
+  conversation_id     TEXT NOT NULL,
+
+  -- What ran
+  model_configured    TEXT,
+  models_used         TEXT[] NOT NULL DEFAULT '{}',
+  skills_used         TEXT[] NOT NULL DEFAULT '{}',
+  prompt_preview      TEXT,
+
+  -- Performance & cost
+  wall_time_ms        INTEGER,
+  turn_input_tokens   BIGINT NOT NULL DEFAULT 0,
+  turn_cache_tokens   BIGINT NOT NULL DEFAULT 0,
+  turn_output_tokens  BIGINT NOT NULL DEFAULT 0,
+  session_input_tokens  BIGINT NOT NULL DEFAULT 0,
+  session_cache_tokens  BIGINT NOT NULL DEFAULT 0,
+  session_output_tokens BIGINT NOT NULL DEFAULT 0,
+  turn_tool_calls     INTEGER NOT NULL DEFAULT 0,
+  session_tool_calls  INTEGER NOT NULL DEFAULT 0,
+  estimated_cost_usd  NUMERIC(12, 6),
+
+  -- Outcome
+  termination_reason  TEXT                    -- 'NO_TOOL_CALL' | 'USER_CANCELED' | 'ERROR'
+);
+
+CREATE INDEX IF NOT EXISTS idx_runs_created_at ON agent_runs (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_user       ON agent_runs (user_name);
+CREATE INDEX IF NOT EXISTS idx_runs_repo       ON agent_runs (repo);
+CREATE INDEX IF NOT EXISTS idx_runs_harness    ON agent_runs (harness);
+CREATE INDEX IF NOT EXISTS idx_runs_conv       ON agent_runs (conversation_id);
+CREATE INDEX IF NOT EXISTS idx_runs_skills     ON agent_runs USING GIN (skills_used);
