@@ -55,16 +55,6 @@ export default async function Page({
         <FilterBar filters={filters} options={options} />
       </div>
 
-      <section className="kpis">
-        <StatCard
-          label="Sessions"
-          value={summary.sessions.toLocaleString("en-US")}
-          sub={`${filters.days}d window`}
-        />
-        <StatCard label="Turns" value={summary.runs.toLocaleString("en-US")} sub="agent turns" />
-        <StatCard label="Developers" value={String(summary.users)} sub="distinct users" />
-        <StatCard label="Avg turn" value={formatDuration(summary.avgWallMs)} sub="wall time" />
-      </section>
 
       <div className="stack">
         <SessionsTable rows={sessions} index="01" />
