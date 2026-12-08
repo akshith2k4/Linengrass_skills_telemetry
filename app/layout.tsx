@@ -33,10 +33,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         {children}
-        <footer className="footer shell">
-          <span>Linengrass telemetry</span>
-          <span className="dim">POST /api/telemetry · Postgres · Next.js</span>
-        </footer>
       </body>
     </html>
   );
