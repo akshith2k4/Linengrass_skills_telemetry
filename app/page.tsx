@@ -5,7 +5,7 @@ import { SetupNotice } from "@/components/SetupNotice";
 import { StatCard } from "@/components/StatCard";
 import { hasDatabase } from "@/lib/db";
 import { parseFilters, type SearchParams } from "@/lib/filters";
-import { formatCost, formatDuration, formatTokens, timeAgo } from "@/lib/format";
+import { formatDuration, formatTokens, timeAgo } from "@/lib/format";
 import { getFilterOptions, getSessions, getSummary } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -68,15 +68,6 @@ export default async function Page({
           label="Turn tokens"
           value={formatTokens(summary.turnTokens)}
           sub={`${formatTokens(summary.avgTurnTokens)} avg / turn`}
-        />
-        <StatCard
-          label="Est. spend"
-          value={summary.pricedRuns > 0 ? formatCost(summary.cost) : "–"}
-          sub={
-            summary.pricedRuns > 0
-              ? `${summary.pricedRuns} priced turns`
-              : "no model pricing match"
-          }
         />
       </section>
 

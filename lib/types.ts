@@ -16,8 +16,6 @@ export type Summary = {
   inputTokens: number;
   cacheTokens: number;
   outputTokens: number;
-  cost: number;
-  pricedRuns: number;
   clean: number;
   canceled: number;
   errors: number;
@@ -95,7 +93,6 @@ export type SessionRow = {
   turnCount: number;
   totalWallMs: number | null;
   totalTokens: number;
-  totalCost: number | null;
   firstPrompt: string | null;
   lastStatus: string | null;
   startedAt: string;
@@ -119,7 +116,6 @@ export type SessionTurn = {
   totalTokens: number;
   toolCalls: number;
   terminationReason: string | null;
-  costUsd: number | null;
 };
 
 export type FilterOptions = {

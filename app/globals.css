@@ -1103,6 +1103,11 @@ td.meter-col {
   margin-bottom: 14px;
 }
 
+.kpis-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 14px;
+}
+
 /* ---------------------------------------------------------------- */
 /*  Turn timeline                                                    */
 /* ---------------------------------------------------------------- */
@@ -1252,7 +1257,8 @@ td.meter-col {
 /* ---------------------------------------------------------------- */
 
 @media (max-width: 1200px) {
-  .kpis-4 {
+  .kpis-4,
+  .kpis-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -1264,7 +1270,8 @@ td.meter-col {
 }
 
 @media (max-width: 720px) {
-  .kpis-4 {
+  .kpis-4,
+  .kpis-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .session-title {
@@ -1294,7 +1301,8 @@ td.meter-col {
 }
 
 @media (max-width: 460px) {
-  .kpis-4 {
+  .kpis-4,
+  .kpis-3 {
     grid-template-columns: 1fr;
   }
 }

@@ -12,7 +12,7 @@ import { SlowestTurns } from "@/components/SlowestTurns";
 import { StatCard } from "@/components/StatCard";
 import { hasDatabase } from "@/lib/db";
 import { parseFilters, type SearchParams } from "@/lib/filters";
-import { formatCost, formatDuration, formatPct, formatTokens, timeAgo } from "@/lib/format";
+import { formatDuration, formatPct, formatTokens, timeAgo } from "@/lib/format";
 import { getDashboardData, getFilterOptions } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function AnalyticsPage({
             <div className="eyebrow">Observability / aggregates</div>
             <h1>Analytics</h1>
             <p className="subtitle">
-              Skill, harness and cost performance across every Linengrass agent turn.
+              Skill and harness performance across every Linengrass agent turn.
             </p>
           </div>
         </div>
@@ -53,7 +53,7 @@ export default async function AnalyticsPage({
           <div className="eyebrow">Observability / aggregates</div>
           <h1>Analytics</h1>
           <p className="subtitle">
-            Skill, harness and cost performance across every Linengrass agent turn.
+            Skill and harness performance across every Linengrass agent turn.
             <span className="subtitle-meta">last turn {timeAgo(summary.lastSeen)}</span>
           </p>
         </div>
@@ -78,15 +78,6 @@ export default async function AnalyticsPage({
           value={cleanRate == null ? "–" : formatPct(cleanRate)}
           sub={`${summary.clean} clean · ${summary.canceled} canceled · ${summary.errors} errors`}
           accent
-        />
-        <StatCard
-          label="Est. spend"
-          value={summary.pricedRuns > 0 ? formatCost(summary.cost) : "–"}
-          sub={
-            summary.pricedRuns > 0
-              ? `${summary.pricedRuns} priced turns`
-              : "no model pricing match"
-          }
         />
       </section>
 

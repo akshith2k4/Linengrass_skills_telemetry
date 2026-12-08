@@ -67,32 +67,12 @@ const PROMPTS = [
   "Build a skill leaderboard component",
   "Fix the Postgres pool leak in dev mode",
   "Plan the migration to the new agent_runs schema",
-  "Verify the cost estimate against token counts",
+  "Verify the token estimate against usage counts",
   "Make the live feed auto-refresh every 30s",
   "Understand how skills are detected from transcripts",
   "Add filters for developer and repo",
   "Investigate the spike in canceled turns",
 ];
-
-// Keep in sync with lib/pricing.ts (USD per 1M tokens).
-const PRICES = [
-  [/claude.*opus/i, 15, 1.5, 75],
-  [/claude.*sonnet/i, 3, 0.3, 15],
-  [/claude.*haiku/i, 0.8, 0.08, 4],
-  [/gpt-5.*codex|codex/i, 1.25, 0.125, 10],
-  [/gpt-5/i, 1.25, 0.125, 10],
-  [/gemini.*flash/i, 0.3, 0.03, 2.5],
-  [/gemini/i, 2, 0.2, 12],
-];
-
-function cost(model, input, cache, output) {
-  const hit = PRICES.find(([re]) => re.test(model));
-  if (!hit) return null;
-  const [, pIn, pCache, pOut] = hit;
-  return Math.round(
-    ((input / 1e6) * pIn + (cache / 1e6) * pCache + (output / 1e6) * pOut) * 1e6,
-  ) / 1e6;
-}
 
 function rand(min, max) {
   return min + Math.random() * (max - min);
@@ -191,7 +171,6 @@ for (let s = 0; s < SESSION_COUNT; s++) {
       randInt(1, 30),
       randInt(10, 240),
       termination,
-      cost(model, input, cache, output),
     ]);
   }
 }
@@ -201,10 +180,10 @@ const INSERT = `INSERT INTO agent_runs (
   model_configured, models_used, skills_used, prompt_preview, wall_time_ms,
   turn_input_tokens, turn_cache_tokens, turn_output_tokens,
   session_input_tokens, session_cache_tokens, session_output_tokens,
-  turn_tool_calls, session_tool_calls, termination_reason, estimated_cost_usd
+  turn_tool_calls, session_tool_calls, termination_reason
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-  $14, $15, $16, $17, $18, $19, $20, $21, $22, $23
+  $14, $15, $16, $17, $18, $19, $20, $21, $22
 )`;
 
 const client = new pg.Client({ connectionString, ssl });

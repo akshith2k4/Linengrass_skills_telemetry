@@ -65,8 +65,6 @@ export async function getSummary(filters: Filters): Promise<Summary> {
        coalesce(sum(turn_input_tokens), 0)::float8 AS input_tokens,
        coalesce(sum(turn_cache_tokens), 0)::float8 AS cache_tokens,
        coalesce(sum(turn_output_tokens), 0)::float8 AS output_tokens,
-       coalesce(sum(estimated_cost_usd), 0)::float8 AS cost,
-       count(estimated_cost_usd)::int AS priced_runs,
        count(*) FILTER (WHERE termination_reason = 'NO_TOOL_CALL')::int AS clean,
        count(*) FILTER (WHERE termination_reason = 'USER_CANCELED')::int AS canceled,
        count(*) FILTER (WHERE termination_reason = 'ERROR')::int AS errors,
@@ -88,8 +86,6 @@ export async function getSummary(filters: Filters): Promise<Summary> {
     inputTokens: num(r.input_tokens),
     cacheTokens: num(r.cache_tokens),
     outputTokens: num(r.output_tokens),
-    cost: num(r.cost),
-    pricedRuns: num(r.priced_runs),
     clean: num(r.clean),
     canceled: num(r.canceled),
     errors: num(r.errors),
@@ -328,7 +324,6 @@ export async function getSessions(filters: Filters): Promise<SessionRow[]> {
          count(*)::int AS turn_count,
          sum(wall_time_ms)::float8 AS total_wall_ms,
          sum(turn_input_tokens + turn_cache_tokens + turn_output_tokens)::float8 AS total_tokens,
-         sum(estimated_cost_usd)::float8 AS total_cost,
          min(created_at) AS started_at,
          max(created_at) AS last_active_at
        FROM filtered
@@ -356,7 +351,6 @@ export async function getSessions(filters: Filters): Promise<SessionRow[]> {
        s.turn_count,
        s.total_wall_ms,
        s.total_tokens,
-       s.total_cost,
        s.first_prompt,
        s.last_status,
        s.started_at,
@@ -378,7 +372,6 @@ export async function getSessions(filters: Filters): Promise<SessionRow[]> {
     turnCount: num(r.turn_count),
     totalWallMs: numOrNull(r.total_wall_ms),
     totalTokens: num(r.total_tokens),
-    totalCost: numOrNull(r.total_cost),
     firstPrompt: (r.first_prompt as string | null) ?? null,
     lastStatus: (r.last_status as string | null) ?? null,
     startedAt: toIso(r.started_at) ?? new Date(0).toISOString(),
@@ -392,7 +385,7 @@ export async function getSessionTurns(conversationId: string): Promise<SessionTu
        id, created_at, user_name, harness, repo, prompt_preview, assistant_response,
        assistant_response_key, skills_used, models_used,
        wall_time_ms, turn_input_tokens, turn_cache_tokens, turn_output_tokens,
-       turn_tool_calls, termination_reason, estimated_cost_usd
+       turn_tool_calls, termination_reason
      FROM agent_runs
      WHERE conversation_id = $1
      ORDER BY created_at ASC, id ASC`,
@@ -419,7 +412,6 @@ export async function getSessionTurns(conversationId: string): Promise<SessionTu
       totalTokens: inputTokens + cacheTokens + outputTokens,
       toolCalls: num(r.turn_tool_calls),
       terminationReason: (r.termination_reason as string | null) ?? null,
-      costUsd: numOrNull(r.estimated_cost_usd),
     };
   });
 

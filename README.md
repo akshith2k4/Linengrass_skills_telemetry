@@ -10,7 +10,7 @@ Next.js ingest API  ──▶  Postgres (agent_runs)  ──▶  Dashboard (this
 ```
 
 One row per agent turn: who ran it, which skills were loaded, wall time, tokens,
-tool calls, cost and how the turn ended.
+tool calls and how the turn ended.
 
 ## Stack
 
@@ -78,9 +78,6 @@ Accepted shape (all fields optional except the body being a JSON object):
 }
 ```
 
-`estimated_cost_usd` is computed server-side from `lib/pricing.ts` (USD per 1M
-tokens, first matching model wins). Update prices there, in one place.
-
 `GET /api/telemetry` returns a small health check.
 
 ## Dashboard
@@ -130,7 +127,6 @@ lib/
   db.ts                    pg pool
   queries.ts               aggregation SQL
   telemetry.ts             payload normalization
-  pricing.ts               model price table
   format.ts                display helpers
 db/schema.sql              database schema
 scripts/migrate.mjs        schema runner

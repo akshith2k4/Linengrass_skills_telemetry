@@ -26,14 +26,6 @@ export function formatPct(n: number | null | undefined, digits = 0): string {
   return `${n.toFixed(digits)}%`;
 }
 
-export function formatCost(n: number | null | undefined): string {
-  if (n == null || !Number.isFinite(n)) return "–";
-  if (n === 0) return "$0.00";
-  if (n < 0.01) return "<$0.01";
-  if (n < 1000) return `$${n.toFixed(2)}`;
-  return `$${(n / 1000).toFixed(1)}k`;
-}
-
 export function timeAgo(iso: string | null | undefined): string {
   if (!iso) return "never";
   const then = new Date(iso).getTime();

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SkillChips } from "@/components/SkillChips";
 import { StatCard } from "@/components/StatCard";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatCost, formatDateTime, formatDuration, formatTokens, shortId } from "@/lib/format";
+import { formatDateTime, formatDuration, formatTokens, shortId } from "@/lib/format";
 import { getSessionTurns } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -43,8 +43,6 @@ export default async function SessionDetailPage({
   const totalCache = turns.reduce((acc, t) => acc + t.cacheTokens, 0);
   const totalOutput = turns.reduce((acc, t) => acc + t.outputTokens, 0);
   const totalTokens = totalInput + totalCache + totalOutput;
-  const hasCost = turns.some((t) => t.costUsd != null);
-  const totalCost = turns.reduce((acc, t) => acc + (t.costUsd ?? 0), 0);
   const totalTools = turns.reduce((acc, t) => acc + t.toolCalls, 0);
 
   return (
@@ -76,7 +74,7 @@ export default async function SessionDetailPage({
         </div>
       </div>
 
-      <section className="kpis kpis-4">
+      <section className="kpis kpis-3">
         <StatCard label="Turns" value={String(turns.length)} sub={`${totalTools} tool calls`} />
         <StatCard
           label="Wall time"
@@ -87,12 +85,6 @@ export default async function SessionDetailPage({
           label="Tokens"
           value={formatTokens(totalTokens)}
           sub={`${formatTokens(totalInput)} in · ${formatTokens(totalCache)} cache · ${formatTokens(totalOutput)} out`}
-        />
-        <StatCard
-          label="Est. cost"
-          value={hasCost ? formatCost(totalCost) : "–"}
-          sub={hasCost ? "at current pricing" : "no model pricing match"}
-          accent
         />
       </section>
 
@@ -124,6 +116,15 @@ export default async function SessionDetailPage({
                 ) : null}
                 <div className="timeline-skills">
                   <SkillChips skills={t.skills} max={8} />
+                  {t.models.length ? (
+                    <span className="chips">
+                      {t.models.map((model) => (
+                        <span key={model} className="chip">
+                          {model}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
                 </div>
                 <div className="timeline-metrics">
                   <span>
@@ -145,10 +146,6 @@ export default async function SessionDetailPage({
                   <span>
                     <span className="metric-label">tools</span>
                     {t.toolCalls}
-                  </span>
-                  <span>
-                    <span className="metric-label">cost</span>
-                    {t.costUsd == null ? "–" : formatCost(t.costUsd)}
                   </span>
                 </div>
               </div>

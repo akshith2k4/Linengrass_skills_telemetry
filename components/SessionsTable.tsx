@@ -2,10 +2,10 @@ import Link from "next/link";
 import { Section } from "@/components/Section";
 import { SkillChips } from "@/components/SkillChips";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatCost, formatDuration, formatTokens, shortId, timeAgo } from "@/lib/format";
+import { formatDuration, formatTokens, shortId, timeAgo } from "@/lib/format";
 import type { SessionRow } from "@/lib/types";
 
-const COLUMNS = 11;
+const COLUMNS = 10;
 
 export function SessionsTable({ rows, index }: { rows: SessionRow[]; index?: string }) {
   return (
@@ -22,7 +22,6 @@ export function SessionsTable({ rows, index }: { rows: SessionRow[]; index?: str
               <th className="num">Turns</th>
               <th className="num">Wall</th>
               <th className="num hide-sm">Tokens</th>
-              <th className="num hide-sm">Est. cost</th>
               <th>Status</th>
               <th className="num hide-sm">Last active</th>
             </tr>
@@ -57,9 +56,6 @@ export function SessionsTable({ rows, index }: { rows: SessionRow[]; index?: str
                   <td className="num">{s.turnCount}</td>
                   <td className="num">{formatDuration(s.totalWallMs)}</td>
                   <td className="num hide-sm">{formatTokens(s.totalTokens)}</td>
-                  <td className="num hide-sm">
-                    {s.totalCost == null ? "–" : formatCost(s.totalCost)}
-                  </td>
                   <td>
                     <StatusBadge reason={s.lastStatus} />
                   </td>

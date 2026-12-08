@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   assistant_response  TEXT,
   assistant_response_key TEXT,
 
-  -- Performance & cost
+  -- Performance
   wall_time_ms        INTEGER,
   turn_input_tokens   BIGINT NOT NULL DEFAULT 0,
   turn_cache_tokens   BIGINT NOT NULL DEFAULT 0,
@@ -32,7 +32,6 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   session_output_tokens BIGINT NOT NULL DEFAULT 0,
   turn_tool_calls     INTEGER NOT NULL DEFAULT 0,
   session_tool_calls  INTEGER NOT NULL DEFAULT 0,
-  estimated_cost_usd  NUMERIC(12, 6),
 
   -- Outcome
   termination_reason  TEXT                    -- 'NO_TOOL_CALL' | 'USER_CANCELED' | 'ERROR'
