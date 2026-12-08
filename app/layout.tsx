@@ -24,9 +24,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <Link className="topnav-link" href="/">
                   Sessions
                 </Link>
-                <Link className="topnav-link" href="/analytics">
-                  Analytics
-                </Link>
               </nav>
             </div>
             <div className="topbar-right">
