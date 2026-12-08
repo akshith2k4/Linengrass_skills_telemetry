@@ -5,7 +5,7 @@ import { SetupNotice } from "@/components/SetupNotice";
 import { StatCard } from "@/components/StatCard";
 import { hasDatabase } from "@/lib/db";
 import { parseFilters, type SearchParams } from "@/lib/filters";
-import { formatDuration, formatTokens, timeAgo } from "@/lib/format";
+import { formatDuration, timeAgo } from "@/lib/format";
 import { getFilterOptions, getSessions, getSummary } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -64,11 +64,6 @@ export default async function Page({
         <StatCard label="Turns" value={summary.runs.toLocaleString("en-US")} sub="agent turns" />
         <StatCard label="Developers" value={String(summary.users)} sub="distinct users" />
         <StatCard label="Avg turn" value={formatDuration(summary.avgWallMs)} sub="wall time" />
-        <StatCard
-          label="Turn tokens"
-          value={formatTokens(summary.turnTokens)}
-          sub={`${formatTokens(summary.avgTurnTokens)} avg / turn`}
-        />
       </section>
 
       <div className="stack">
