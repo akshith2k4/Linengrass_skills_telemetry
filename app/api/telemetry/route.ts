@@ -2,12 +2,14 @@ import { timingSafeEqual } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { getPool, hasDatabase } from "@/lib/db";
 import { estimateCostUsd } from "@/lib/pricing";
+import { newAnswerKey, uploadAnswer } from "@/lib/storage";
 import { normalizeTelemetry, PayloadError, type NormalizedRun } from "@/lib/telemetry";
 
 export const runtime = "nodejs";
 
-// A telemetry turn is tiny; anything large is a mistake or abuse.
-const MAX_BODY_BYTES = 64 * 1024;
+// A telemetry turn normally fits in a few KB, but a full assistant answer can
+// run to hundreds of KB; anything past this is a mistake or abuse.
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a, "utf8");
@@ -39,6 +41,18 @@ async function insertRun(run: NormalizedRun): Promise<void> {
     output: run.turnOutputTokens,
   });
 
+  // Upload the full answer to object storage; the row keeps a short preview
+  // plus the object key. If storage is unavailable, keep more of the text.
+  const answer = run.assistantResponse;
+  let answerKey: string | null = null;
+  if (answer) {
+    answerKey = newAnswerKey(run.conversationId);
+    if (!(await uploadAnswer(answerKey, answer))) answerKey = null;
+  }
+  const answerPreview = answer
+    ? answer.slice(0, answerKey ? 2_000 : 20_000)
+    : null;
+
   await getPool().query(
     `INSERT INTO agent_runs (
        created_at, user_name, user_email, os_user, harness, repo, cwd, conversation_id,
@@ -46,10 +60,10 @@ async function insertRun(run: NormalizedRun): Promise<void> {
        turn_input_tokens, turn_cache_tokens, turn_output_tokens,
        session_input_tokens, session_cache_tokens, session_output_tokens,
        turn_tool_calls, session_tool_calls, termination_reason, estimated_cost_usd,
-       assistant_response
+       assistant_response, assistant_response_key
      ) VALUES (
        coalesce($1, now()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-       $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24
+       $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25
      )`,
     [
       run.createdAt,
@@ -75,7 +89,8 @@ async function insertRun(run: NormalizedRun): Promise<void> {
       run.sessionToolCalls,
       run.terminationReason,
       cost,
-      run.assistantResponse,
+      answerPreview,
+      answerKey,
     ],
   );
 }

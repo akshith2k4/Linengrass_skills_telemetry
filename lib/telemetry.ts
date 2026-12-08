@@ -135,7 +135,7 @@ export function normalizeTelemetry(body: unknown): NormalizedRun {
     promptPreview: str(p.prompt_preview ?? p.promptPreview ?? p.lastUserInput, 500),
     assistantResponse: str(
       p.assistant_response ?? p.assistantResponse ?? p.answer ?? p.response,
-      20000,
+      200_000,
     ),
     wallTimeMs: (() => {
       const ms = firstNum(p.wall_time_ms, p.wallTimeMs, p.duration_ms);

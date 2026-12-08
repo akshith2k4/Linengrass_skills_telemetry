@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/db";
+import { readAnswer } from "@/lib/storage";
 import type {
   DashboardData,
   DayCount,
@@ -389,7 +390,7 @@ export async function getSessionTurns(conversationId: string): Promise<SessionTu
   const { rows } = await getPool().query(
     `SELECT
        id, created_at, user_name, harness, repo, prompt_preview, assistant_response,
-       skills_used, models_used,
+       assistant_response_key, skills_used, models_used,
        wall_time_ms, turn_input_tokens, turn_cache_tokens, turn_output_tokens,
        turn_tool_calls, termination_reason, estimated_cost_usd
      FROM agent_runs
@@ -397,7 +398,7 @@ export async function getSessionTurns(conversationId: string): Promise<SessionTu
      ORDER BY created_at ASC, id ASC`,
     [conversationId],
   );
-  return rows.map((r) => {
+  const turns = rows.map((r) => {
     const inputTokens = num(r.turn_input_tokens);
     const cacheTokens = num(r.turn_cache_tokens);
     const outputTokens = num(r.turn_output_tokens);
@@ -421,6 +422,19 @@ export async function getSessionTurns(conversationId: string): Promise<SessionTu
       costUsd: numOrNull(r.estimated_cost_usd),
     };
   });
+
+  // The row only holds a preview; the full answer lives in object storage.
+  await Promise.all(
+    turns.map(async (turn, i) => {
+      const key = rows[i].assistant_response_key;
+      if (typeof key === "string" && key) {
+        const full = await readAnswer(key);
+        if (full) turn.assistantResponse = full;
+      }
+    }),
+  );
+
+  return turns;
 }
 
 export async function getFilterOptions(): Promise<FilterOptions> {

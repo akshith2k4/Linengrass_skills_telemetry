@@ -10,6 +10,12 @@
     "seed": "node scripts/seed.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1186.0",
+    "@aws-sdk/s3-presigned-post": "^3.1186.0",
+    "@aws-sdk/s3-request-presigner": "^3.1186.0",
+    "@neon/config": "^1.14.18",
+    "@neon/env": "^2.1.21",
+    "files-sdk": "^3.2.1",
     "next": "^16.5.0",
     "pg": "^8.23.1",
     "react": "^19.3.1",
