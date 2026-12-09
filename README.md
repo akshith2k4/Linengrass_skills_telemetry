@@ -90,12 +90,68 @@ Accepted shape (all fields optional except the body being a JSON object):
 
 Filters (window, developer, repo, harness) live in the URL, so views are shareable.
 
+## AI session review
+
+Every row in the sessions table (and every session detail page) has an
+**Analyze** button. It reads the stored transcript, sends a compact digest to
+OpenCode inference, and renders a post-mortem:
+
+| Section | What it answers |
+| --- | --- |
+| Outcome | shipped / partial / failed, in one line |
+| Done | completed plan items and files touched |
+| Missing | open steps, failed commands, missed edge cases |
+| Why | root cause per miss |
+| Cost | measured tokens and wall time, plus inferred corrections and retries |
+| Score | requirements met / total, tests passed, corrections, and the formula |
+| Improvement | one concrete rule or prompt change for the next run |
+
+Setup:
+
+```bash
+# 1. Add the key to .env.local
+OPENCODE_API_KEY=sk-...
+
+# 2. Create the session_analyses table (idempotent)
+npm run migrate
+
+# 3. Restart the dev server
+npm run dev
+```
+
+Defaults to `subq-savant-1.4-free` on the OpenCode Go inference endpoint. The
+model is included with an OpenCode Go plan. Override with:
+
+```bash
+OPENCODE_ANALYZE_MODEL=subq-savant-1.4-free
+OPENCODE_ANALYZE_MAX_TOKENS=8000
+OPENCODE_ANALYZE_REASONING=low
+OPENCODE_BASE_URL=https://opencode.ai/inference/go/openai/v1
+# Pay-as-you-go Console key instead:
+# OPENCODE_BASE_URL=https://opencode.ai/inference/openai/v1
+```
+
+Savant is a reasoning model: on long transcripts it can spend the whole output
+budget thinking and return no report. The dashboard defaults to
+`OPENCODE_ANALYZE_REASONING=low` and 8,000 output tokens. Set
+`OPENCODE_ANALYZE_REASONING=minimal` or `none` if a session still times out.
+The API only falls back to the Console endpoint when Go says the model or key
+is not available, so a Go timeout or empty report is reported as such instead
+of being masked by the free-tier limit.
+
+The first click stores the analysis in `session_analyses`; later clicks reuse it
+until you press **Re-analyze**. The API key stays server-side and is never sent
+to the browser. The transcript digest itself is sent to OpenCode inference, so
+apply the same data-handling rules you use for the selected model provider.
+
 ## Schema
 
 `db/schema.sql` defines `agent_runs` with indexes on `created_at`, `user_name`,
 `repo`, `harness`, `conversation_id` and a GIN index on `skills_used`.
 Aggregations are computed per request in `lib/queries.ts`, so new views do not
 need migrations.
+
+`session_analyses` stores the latest AI post-mortem per conversation.
 
 ## Scripts
 
@@ -120,12 +176,17 @@ need migrations.
 ```
 app/
   api/telemetry/route.ts   ingest endpoint
+  api/sessions/[id]/analyze/route.ts
+                           AI post-mortem endpoint
   page.tsx                 dashboard
+  sessions/[id]/page.tsx   session timeline
   globals.css              design system
 components/                dashboard sections
 lib/
   db.ts                    pg pool
   queries.ts               aggregation SQL
+  analysis.ts              transcript digest + OpenCode call
+  analysis-store.ts        cached post-mortems
   telemetry.ts             payload normalization
   format.ts                display helpers
 db/schema.sql              database schema

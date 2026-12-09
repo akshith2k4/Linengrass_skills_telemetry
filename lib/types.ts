@@ -64,3 +64,57 @@ export type FilterOptions = {
   harnesses: string[];
 };
 
+export type AnalysisOutcome = "shipped" | "partial" | "failed";
+
+export type AnalysisReport = {
+  outcome: AnalysisOutcome;
+  outcomeLine: string;
+  done: string[];
+  missing: string[];
+  why: string[];
+  cost: {
+    tokens: number;
+    timeMs: number;
+    corrections: number;
+    retries: number;
+    notes: string;
+  };
+  score: {
+    requirementsMet: number;
+    requirementsTotal: number;
+    testsPassed: number | null;
+    testsTotal: number | null;
+    corrections: number;
+    value: number;
+    formula: string;
+  };
+  improvement: string;
+};
+
+export type AnalysisMetrics = {
+  turns: number;
+  inputTokens: number;
+  cacheTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  wallTimeMs: number | null;
+  toolCalls: number;
+  errorTurns: number;
+  canceledTurns: number;
+};
+
+export type AnalysisUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null;
+};
+
+export type SessionAnalysis = {
+  conversationId: string;
+  model: string;
+  createdAt: string;
+  report: AnalysisReport;
+  metrics: AnalysisMetrics;
+  usage: AnalysisUsage | null;
+};
+

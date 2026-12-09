@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { AnalyzeSessionButton } from "@/components/AnalyzeSessionButton";
 import { Section } from "@/components/Section";
 import { SkillChips } from "@/components/SkillChips";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDuration, formatTokens, shortId, timeAgo } from "@/lib/format";
 import type { SessionRow } from "@/lib/types";
 
-const COLUMNS = 10;
+const COLUMNS = 11;
 
 export function SessionsTable({ rows, index }: { rows: SessionRow[]; index?: string }) {
   return (
@@ -24,6 +25,7 @@ export function SessionsTable({ rows, index }: { rows: SessionRow[]; index?: str
               <th className="num hide-sm">Tokens</th>
               <th>Status</th>
               <th className="num hide-sm">Last active</th>
+              <th className="ai-col">AI</th>
             </tr>
           </thead>
           <tbody>
@@ -60,6 +62,12 @@ export function SessionsTable({ rows, index }: { rows: SessionRow[]; index?: str
                     <StatusBadge reason={s.lastStatus} />
                   </td>
                   <td className="num hide-sm dim nowrap">{timeAgo(s.lastActiveAt)}</td>
+                  <td className="ai-cell">
+                    <AnalyzeSessionButton
+                      conversationId={s.conversationId}
+                      turnCount={s.turnCount}
+                    />
+                  </td>
                 </tr>
               ))
             )}

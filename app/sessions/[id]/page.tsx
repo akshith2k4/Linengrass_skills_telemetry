@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AnalyzeSessionButton } from "@/components/AnalyzeSessionButton";
 import { SkillChips } from "@/components/SkillChips";
 import { StatCard } from "@/components/StatCard";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -71,6 +72,9 @@ export default async function SessionDetailPage({
         </div>
         <div className="session-window">
           Started {formatDateTime(first.createdAt)} · last active {formatDateTime(last.createdAt)}
+        </div>
+        <div className="session-actions">
+          <AnalyzeSessionButton conversationId={id} turnCount={turns.length} variant="header" />
         </div>
       </div>
 

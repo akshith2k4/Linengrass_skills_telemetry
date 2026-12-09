@@ -47,3 +47,17 @@ CREATE INDEX IF NOT EXISTS idx_runs_repo       ON agent_runs (repo);
 CREATE INDEX IF NOT EXISTS idx_runs_harness    ON agent_runs (harness);
 CREATE INDEX IF NOT EXISTS idx_runs_conv       ON agent_runs (conversation_id);
 CREATE INDEX IF NOT EXISTS idx_runs_skills     ON agent_runs USING GIN (skills_used);
+
+-- Latest AI post-mortem per session, written by POST /api/sessions/[id]/analyze.
+CREATE TABLE IF NOT EXISTS session_analyses (
+  conversation_id TEXT PRIMARY KEY,
+  model           TEXT NOT NULL,
+  payload         JSONB NOT NULL,             -- { report, metrics }
+  input_tokens    BIGINT NOT NULL DEFAULT 0,
+  output_tokens   BIGINT NOT NULL DEFAULT 0,
+  cost_usd        DOUBLE PRECISION NOT NULL DEFAULT 0,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_session_analyses_created_at
+  ON session_analyses (created_at DESC);

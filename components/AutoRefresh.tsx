@@ -9,7 +9,8 @@ export function AutoRefresh({ intervalMs = 30_000 }: { intervalMs?: number }) {
 
   useEffect(() => {
     const id = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
+      const dialogOpen = document.querySelector("[data-ai-dialog]") !== null;
+      if (document.visibilityState === "visible" && !dialogOpen) router.refresh();
     }, intervalMs);
     return () => clearInterval(id);
   }, [router, intervalMs]);
