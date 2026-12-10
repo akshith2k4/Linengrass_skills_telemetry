@@ -4,7 +4,13 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatDateTime, formatDuration, formatTokens } from "@/lib/format";
-import type { AnalysisReport, SessionAnalysis } from "@/lib/types";
+import type {
+  AnalysisReport,
+  HumanHandlingLevel,
+  RequirementStatus,
+  RequirementVerdict,
+  SessionAnalysis,
+} from "@/lib/types";
 
 type Phase =
   | { status: "idle" }
@@ -23,6 +29,44 @@ const OUTCOME_LABEL: Record<AnalysisReport["outcome"], string> = {
   partial: "Partial",
   failed: "Failed",
 };
+
+const VERDICT_LABEL: Record<RequirementVerdict, string> = {
+  "exact-match": "Exact match",
+  "mostly-match": "Mostly matched",
+  "partial-match": "Partially matched",
+  mismatch: "Did not match",
+};
+
+const VERDICT_TONE: Record<RequirementVerdict, string> = {
+  "exact-match": "ok",
+  "mostly-match": "ok",
+  "partial-match": "warn",
+  mismatch: "bad",
+};
+
+const STATUS_LABEL: Record<RequirementStatus, string> = {
+  met: "Met",
+  partial: "Partial",
+  missed: "Missed",
+  "not-verifiable": "Couldn't verify",
+};
+
+const HANDLING_LABEL: Record<HumanHandlingLevel, string> = {
+  none: "No babysitting",
+  light: "Light touch",
+  moderate: "Moderate babysitting",
+  "heavy-babysitting": "Heavy babysitting",
+  takeover: "Human takeover",
+};
+
+function humanize(value: string): string {
+  const words = value.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function turnLabel(turn: number | null): string | null {
+  return turn && turn >= 1 ? `Turn ${String(turn).padStart(2, "0")}` : null;
+}
 
 function ReportList({
   title,
@@ -46,6 +90,205 @@ function ReportList({
         </ul>
       ) : (
         <p className="ai-empty">{empty}</p>
+      )}
+    </section>
+  );
+}
+
+function RequirementsSection({ report }: { report: AnalysisReport }) {
+  const { score } = report;
+  const requirements = report.requirements ?? {
+    verdict: "partial-match" as RequirementVerdict,
+    summary: "",
+    items: [],
+  };
+  const tone = VERDICT_TONE[requirements.verdict];
+  return (
+    <section className="ai-section">
+      <h3 className="ai-section-title">
+        Did it match the exact requirements?{" "}
+        <span className={`ai-badge ai-badge-${tone}`}>{VERDICT_LABEL[requirements.verdict]}</span>
+      </h3>
+      <p className="ai-section-summary">{requirements.summary}</p>
+      {requirements.items.length ? (
+        <ul className="ai-req-list">
+          {requirements.items.map((item, index) => (
+            <li key={`req-${index}`} className="ai-req-item">
+              <span className={`ai-req-status ai-req-${item.status}`}>{STATUS_LABEL[item.status]}</span>
+              <span className="ai-req-body">
+                <span className="ai-req-text">{item.requirement}</span>
+                {item.evidence ? <span className="ai-req-evidence">{item.evidence}</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ai-empty">
+          {score.requirementsTotal > 0
+            ? `${score.requirementsMet} of ${score.requirementsTotal} requirements met — press Re-analyze for the item-by-item checklist.`
+            : "No explicit requirements could be extracted from this session."}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function HumanHandlingSection({ report }: { report: AnalysisReport }) {
+  const handling = report.humanHandling ?? {
+    level: "none" as HumanHandlingLevel,
+    steeringTurns: 0,
+    correctionTurns: report.cost.corrections,
+    clarificationTurns: 0,
+    totalUserTurns: 0,
+    steeringRatio: 0,
+    summary: "",
+  };
+  const interventions = report.humanInterventions ?? [];
+  const followUps = Math.max(0, handling.totalUserTurns - 1);
+  const tone =
+    handling.level === "none" || handling.level === "light"
+      ? "ok"
+      : handling.level === "moderate"
+        ? "warn"
+        : "bad";
+  return (
+    <section className="ai-section">
+      <h3 className="ai-section-title">
+        How much human handling?{" "}
+        <span className={`ai-badge ai-badge-${tone}`}>{HANDLING_LABEL[handling.level]}</span>
+      </h3>
+      <p className="ai-section-summary">{handling.summary}</p>
+      <div className="ai-handling-stats">
+        <span>
+          <strong>{handling.steeringTurns}</strong> of {followUps} follow-up turn
+          {followUps === 1 ? "" : "s"} needed steering
+          {followUps > 0 ? ` (${Math.round(handling.steeringRatio * 100)}%)` : ""}
+        </span>
+        <span>
+          <strong>{handling.correctionTurns}</strong> corrections
+        </span>
+        <span>
+          <strong>{handling.clarificationTurns}</strong> clarifications
+        </span>
+      </div>
+
+      <h4 className="ai-subheading">What the human had to tell the agent while sitting with it</h4>
+      {interventions.length ? (
+        <ul className="ai-intervention-list">
+          {interventions.map((item, index) => (
+            <li key={`intervention-${index}`} className="ai-intervention">
+              <div className="ai-intervention-head">
+                {turnLabel(item.turn) ? <span className="ai-turn-tag">{turnLabel(item.turn)}</span> : null}
+                <span className="ai-badge ai-badge-neutral">{humanize(item.type)}</span>
+                <span className="ai-intervention-told">“{item.toldAgent}”</span>
+              </div>
+              {item.why ? (
+                <p className="ai-intervention-line">
+                  <span className="ai-line-label">Why they had to say it</span> {item.why}
+                </p>
+              ) : null}
+              {item.effect ? (
+                <p className="ai-intervention-line">
+                  <span className="ai-line-label">What changed</span> {item.effect}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ai-empty">
+          {handling.steeringTurns > 0
+            ? "Steering happened, but this stored analysis predates the per-turn breakdown — press Re-analyze."
+            : "Nobody babysat this one — the human gave the brief and left the agent alone."}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function MissingSection({ report }: { report: AnalysisReport }) {
+  // Stored reports are upgraded in analysis-store, but tolerate a flat
+  // string list here so an un-migrated cache can never crash the modal.
+  const missing = ((report.missing ?? []) as unknown[]).map((raw, index) =>
+    typeof raw === "string"
+      ? {
+          item: raw,
+          category: "other",
+          rootCause: report.why?.[index] ?? "",
+          severity: "major",
+          evidenceTurn: null,
+        }
+      : (raw as AnalysisReport["missing"][number]),
+  );
+  return (
+    <section className="ai-section">
+      <h3 className="ai-section-title">Missing — categorized, with root cause</h3>
+      {missing.length ? (
+        <ul className="ai-missing-list">
+          {missing.map((item, index) => (
+            <li key={`missing-${index}`} className="ai-missing-item">
+              <div className="ai-missing-head">
+                <span className="ai-missing-text">{item.item}</span>
+                <span className="ai-badge ai-badge-warn">{humanize(item.category)}</span>
+                <span
+                  className={`ai-badge ${
+                    item.severity === "blocker"
+                      ? "ai-badge-bad"
+                      : item.severity === "major"
+                        ? "ai-badge-warn"
+                        : "ai-badge-neutral"
+                  }`}
+                >
+                  {item.severity}
+                </span>
+                {turnLabel(item.evidenceTurn) ? (
+                  <span className="ai-turn-tag">{turnLabel(item.evidenceTurn)}</span>
+                ) : null}
+              </div>
+              {item.rootCause ? (
+                <p className="ai-intervention-line">
+                  <span className="ai-line-label">Root cause</span> {item.rootCause}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ai-empty">Nothing was missed — no open steps, failures, or gaps found.</p>
+      )}
+    </section>
+  );
+}
+
+function PipelineFixesSection({ report }: { report: AnalysisReport }) {
+  const fixes = report.pipelineFixes?.length
+    ? report.pipelineFixes
+    : report.improvement
+      ? [{ forCategory: "general" as const, fix: report.improvement, prevents: "" }]
+      : [];
+  return (
+    <section className="ai-section">
+      <h3 className="ai-section-title">Pipeline tweaks — to prevent these misses</h3>
+      {fixes.length ? (
+        <ul className="ai-fix-list">
+          {fixes.map((item, index) => (
+            <li key={`fix-${index}`} className="ai-fix-item">
+              <div className="ai-missing-head">
+                <span className="ai-fix-text">{item.fix}</span>
+                <span className="ai-badge ai-badge-accent">
+                  {item.forCategory === "general" ? "General" : humanize(item.forCategory)}
+                </span>
+              </div>
+              {item.prevents ? (
+                <p className="ai-intervention-line">
+                  <span className="ai-line-label">Prevents</span> {item.prevents}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ai-empty">No pipeline fix was returned for this session.</p>
       )}
     </section>
   );
@@ -116,32 +359,17 @@ function AnalysisReportView({ analysis }: { analysis: SessionAnalysis }) {
 
       <p className="ai-cost-note">{report.cost.notes}</p>
 
-      <div className="ai-detail-grid">
-        <ReportList
-          title="Done — plan items + files touched"
-          items={report.done}
-          tone="done"
-          empty="No completed items with evidence in the transcript."
-        />
-        <ReportList
-          title="Missing — open steps + edge cases"
-          items={report.missing}
-          tone="missing"
-          empty="No open steps or missed edge cases found."
-        />
-      </div>
+      <RequirementsSection report={report} />
+      <HumanHandlingSection report={report} />
 
       <ReportList
-        title="Why — root cause per miss"
-        items={report.why}
-        tone="why"
-        empty="No misses, so no root causes to explain."
+        title="Done — plan items + files touched"
+        items={report.done}
+        tone="done"
+        empty="No completed items with evidence in the transcript."
       />
-
-      <section className="ai-improvement">
-        <div className="ai-improvement-label">Improvement for next run</div>
-        <p>{report.improvement}</p>
-      </section>
+      <MissingSection report={report} />
+      <PipelineFixesSection report={report} />
 
       <div className="ai-report-foot">
         <span>

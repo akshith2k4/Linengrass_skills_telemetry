@@ -99,12 +99,20 @@ OpenCode inference, and renders a post-mortem:
 | Section | What it answers |
 | --- | --- |
 | Outcome | shipped / partial / failed, in one line |
+| Requirements | did it match the exact requirements? verdict (exact / mostly / partial / mismatch) + per-requirement met / partial / missed checklist with evidence |
+| Human handling | how much babysitting was needed? level (none → takeover), steering turns out of follow-ups, corrections and clarifications |
+| Human interventions | when a human sat with the agent, what did they actually tell it — per turn: what they said, why they had to say it, and what changed |
 | Done | completed plan items and files touched |
-| Missing | open steps, failed commands, missed edge cases |
-| Why | root cause per miss |
+| Missing | what was missed, categorized (missed-requirement, wrong-approach, no-verification, …) with severity, evidence turn, and root cause per miss |
+| Pipeline tweaks | concrete prompt / skill / context / verification changes per error class to eradicate or prevent the miss next time |
 | Cost | measured tokens and wall time, plus inferred corrections and retries |
-| Score | requirements met / total, tests passed, corrections, and the formula |
-| Improvement | one concrete rule or prompt change for the next run |
+| Score | requirements met / total (derived by code from the checklist), tests passed, corrections, and the formula |
+
+The score's requirements counts are derived by code from the per-requirement
+checklist, so the model cannot inflate them. Analyses stored before this
+report format are upgraded on read (flat missing/why pairs become categorized
+items); press **Re-analyze** on those sessions to get the per-turn
+babysitting breakdown.
 
 Setup:
 

@@ -66,11 +66,122 @@ export type FilterOptions = {
 
 export type AnalysisOutcome = "shipped" | "partial" | "failed";
 
+/** Did the session match the exact requirements the user asked for? */
+export type RequirementVerdict =
+  | "exact-match"
+  | "mostly-match"
+  | "partial-match"
+  | "mismatch";
+
+export type RequirementStatus = "met" | "partial" | "missed" | "not-verifiable";
+
+export type RequirementItem = {
+  /** One distinct deliverable the user explicitly asked for. */
+  requirement: string;
+  status: RequirementStatus;
+  /** Transcript evidence for the status, e.g. "Turn 04 · edited lib/foo.ts; tests reported 12/12". */
+  evidence: string;
+};
+
+export type RequirementsReport = {
+  verdict: RequirementVerdict;
+  summary: string;
+  items: RequirementItem[];
+};
+
+/** How much human babysitting the session needed to stay on track. */
+export type HumanHandlingLevel =
+  | "none"
+  | "light"
+  | "moderate"
+  | "heavy-babysitting"
+  | "takeover";
+
+export type HumanHandling = {
+  level: HumanHandlingLevel;
+  /** User turns after the first that steer, correct, clarify or unblock the agent. */
+  steeringTurns: number;
+  correctionTurns: number;
+  clarificationTurns: number;
+  /** Authoritative turn count from the dashboard, not the model. */
+  totalUserTurns: number;
+  /** steeringTurns / follow-up turns (0–1), computed by code. */
+  steeringRatio: number;
+  summary: string;
+};
+
+/** What a babysitting human actually told the agent mid-session. */
+export type HumanInterventionType =
+  | "correction"
+  | "clarification"
+  | "redirect"
+  | "new-requirement"
+  | "unblock"
+  | "answer-to-agent-question"
+  | "stop-or-retry";
+
+export type HumanIntervention = {
+  /** 1-based turn number of the human turn (Turn 01 is the original brief). */
+  turn: number;
+  type: HumanInterventionType;
+  /** What the human told the agent, paraphrased in one short sentence. */
+  toldAgent: string;
+  /** What the agent had missed or got wrong that made the human step in. */
+  why: string;
+  /** What the agent changed afterwards (or "nothing changed"). */
+  effect: string;
+};
+
+/** Categories a miss can fall into — one per missing item. */
+export type MissingCategory =
+  | "missed-requirement"
+  | "misunderstood-instruction"
+  | "wrong-approach"
+  | "incomplete-implementation"
+  | "no-verification"
+  | "broken-result"
+  | "tool-or-command-error"
+  | "edge-case-or-quality"
+  | "scope-creep"
+  | "communication"
+  | "other";
+
+export type MissingSeverity = "blocker" | "major" | "minor";
+
+export type MissingItem = {
+  item: string;
+  category: MissingCategory;
+  /** Root cause: why the agent missed this, grounded in the transcript. */
+  rootCause: string;
+  severity: MissingSeverity;
+  /** 1-based turn where the miss happened or became visible, if known. */
+  evidenceTurn: number | null;
+};
+
+/** A concrete pipeline tweak that prevents a class of miss from recurring. */
+export type PipelineFix = {
+  /** The missing category (or "general") this fix addresses. */
+  forCategory: MissingCategory | "general";
+  fix: string;
+  prevents: string;
+};
+
 export type AnalysisReport = {
   outcome: AnalysisOutcome;
   outcomeLine: string;
+  /** Q1: did the session match the exact requirements? */
+  requirements: RequirementsReport;
+  /** Q2: how much human handling / babysitting was required? */
+  humanHandling: HumanHandling;
+  /** Q6: what the babysitting human told the agent, turn by turn. */
+  humanInterventions: HumanIntervention[];
   done: string[];
-  missing: string[];
+  /** Q3 + Q4: what was missed, categorized, with the root cause of each miss. */
+  missing: MissingItem[];
+  /**
+   * Root causes as a flat list, parallel to `missing`.
+   * Kept for backwards compatibility; the UI shows rootCause inside each item.
+   */
   why: string[];
   cost: {
     tokens: number;
@@ -88,6 +199,9 @@ export type AnalysisReport = {
     value: number;
     formula: string;
   };
+  /** Q5: tweaks to the pipeline (prompt / skill / context / verification) per error class. */
+  pipelineFixes: PipelineFix[];
+  /** The single highest-leverage fix. Kept for backwards compatibility. */
   improvement: string;
 };
 
