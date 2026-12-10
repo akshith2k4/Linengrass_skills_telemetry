@@ -95,6 +95,20 @@ Accepted shape (all fields optional except the body being a JSON object):
 
 `GET /api/telemetry` returns a small health check.
 
+### Full prompt and answer (object storage)
+
+The hook ships the **full** user prompt (`prompt_preview`) and the full assistant
+answer. The ingest uploads both to object storage
+(`prompts/<conversation>/<ts>-<uuid>.txt` and `answers/<conversation>/<ts>-<uuid>.txt`)
+and keeps only a short preview in Postgres plus the object key
+(`prompt_key`, `assistant_response_key`). The session timeline and the AI review
+read the full text back from storage. Nothing is cut at ingest: the only cap is
+a 200k-character abuse guard per field.
+
+Uploads need Neon's S3 credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+`AWS_ENDPOINT_URL_S3`, optional `NEON_STORAGE_BUCKET`). Without them the ingest
+still works and keeps a longer (20k) copy of the text in the row instead.
+
 ## Dashboard
 
 - **Skill leaderboard** — runs, avg wall time, avg tokens, avg tool calls and clean rate per skill
@@ -174,6 +188,10 @@ apply the same data-handling rules you use for the selected model provider.
 Aggregations are computed per request in `lib/queries.ts`, so new views do not
 need migrations.
 
+`prompt_preview` / `assistant_response` hold short previews; the full text lives
+in object storage and is referenced by `prompt_key` / `assistant_response_key`.
+Run `npm run migrate` after pulling — the column adds are idempotent.
+
 `session_analyses` stores the latest AI post-mortem per conversation.
 
 ## Scripts
@@ -213,6 +231,7 @@ lib/
   analysis.ts              transcript digest + OpenCode call
   analysis-store.ts        cached post-mortems
   telemetry.ts             payload normalization
+  storage.ts               object storage for full prompts + answers
   format.ts                display helpers
 db/schema.sql              database schema
 scripts/migrate.mjs        schema runner

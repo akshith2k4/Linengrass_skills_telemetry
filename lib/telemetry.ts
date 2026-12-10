@@ -21,7 +21,8 @@ export type NormalizedRun = {
   modelConfigured: string | null;
   modelsUsed: string[];
   skillsUsed: string[];
-  promptPreview: string | null;
+  /** Full user prompt as sent by the hook — the route decides how much of it the row keeps. */
+  prompt: string | null;
   assistantResponse: string | null;
   wallTimeMs: number | null;
   turnInputTokens: number;
@@ -34,6 +35,13 @@ export type NormalizedRun = {
   sessionToolCalls: number;
   terminationReason: string | null;
 };
+
+/**
+ * Longest prompt / answer the ingest accepts. This is an abuse guard, not a
+ * preview length: the full text is kept and shipped to object storage, and the
+ * row only stores a short preview of it.
+ */
+const MAX_TEXT_CHARS = 200_000;
 
 type Dict = Record<string, unknown>;
 
@@ -160,10 +168,16 @@ export function normalizeTelemetry(body: unknown, headerEventId?: string | null)
     modelConfigured,
     modelsUsed: models,
     skillsUsed: strArray(p.skills_used ?? p.skillsUsed ?? p.skills),
-    promptPreview: str(p.prompt_preview ?? p.promptPreview ?? p.lastUserInput, 500),
+    // No preview cut here: the hook ships the whole prompt, and truncating it
+    // to a "preview" at ingest threw the rest away before it could be stored
+    // in object storage. Only the abuse guard above applies.
+    prompt: str(
+      p.prompt_preview ?? p.promptPreview ?? p.prompt ?? p.lastUserInput,
+      MAX_TEXT_CHARS,
+    ),
     assistantResponse: str(
       p.assistant_response ?? p.assistantResponse ?? p.answer ?? p.response,
-      200_000,
+      MAX_TEXT_CHARS,
     ),
     wallTimeMs: (() => {
       const ms = firstNum(p.wall_time_ms, p.wallTimeMs, p.duration_ms);

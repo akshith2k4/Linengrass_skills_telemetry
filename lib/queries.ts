@@ -1,6 +1,6 @@
 import { getPool } from "@/lib/db";
 import { resolveTurnStartIso } from "@/lib/format";
-import { readAnswer } from "@/lib/storage";
+import { readAnswer, readPrompt } from "@/lib/storage";
 import type {
   FilterOptions,
   Filters,
@@ -202,7 +202,7 @@ export async function getSessionTurns(conversationId: string): Promise<SessionTu
   const { rows } = await getPool().query(
     `SELECT
        id, event_id, created_at, turn_start_timestamp, timezone_offset_minutes,
-       user_name, harness, repo, prompt_preview, assistant_response,
+       user_name, harness, repo, prompt_preview, prompt_key, assistant_response,
        assistant_response_key, skills_used, models_used,
        wall_time_ms, turn_input_tokens, turn_cache_tokens, turn_output_tokens,
        session_input_tokens, session_cache_tokens, session_output_tokens,
@@ -251,14 +251,17 @@ export async function getSessionTurns(conversationId: string): Promise<SessionTu
     };
   });
 
-  // The row only holds a preview; the full answer lives in object storage.
+  // The row only holds previews; the full prompt and answer live in object storage.
   await Promise.all(
     turns.map(async (turn, i) => {
-      const key = rows[i].assistant_response_key;
-      if (typeof key === "string" && key) {
-        const full = await readAnswer(key);
-        if (full) turn.assistantResponse = full;
-      }
+      const answerKey = rows[i].assistant_response_key;
+      const promptKey = rows[i].prompt_key;
+      const [fullAnswer, fullPrompt] = await Promise.all([
+        typeof answerKey === "string" && answerKey ? readAnswer(answerKey) : null,
+        typeof promptKey === "string" && promptKey ? readPrompt(promptKey) : null,
+      ]);
+      if (fullAnswer) turn.assistantResponse = fullAnswer;
+      if (fullPrompt) turn.prompt = fullPrompt;
     }),
   );
 

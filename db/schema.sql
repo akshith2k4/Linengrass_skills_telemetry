@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   models_used         TEXT[] NOT NULL DEFAULT '{}',
   skills_used         TEXT[] NOT NULL DEFAULT '{}',
   prompt_preview      TEXT,
+  prompt_key          TEXT,                    -- object-storage key for the full prompt
   assistant_response  TEXT,
   assistant_response_key TEXT,
 
@@ -43,6 +44,8 @@ CREATE TABLE IF NOT EXISTS agent_runs (
 -- Existing databases predate the assistant answer columns; keep migrations idempotent.
 ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS assistant_response TEXT;
 ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS assistant_response_key TEXT;
+-- The full user prompt lives in object storage; the row keeps a short preview.
+ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS prompt_key TEXT;
 
 -- Hook 1.0.2+: one event_id per turn. Retried POSTs must not create a second row;
 -- the partial unique index ignores NULLs so old clients without event_id still insert.

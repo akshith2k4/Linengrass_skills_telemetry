@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getPool, hasDatabase } from "@/lib/db";
-import { newAnswerKey, uploadAnswer } from "@/lib/storage";
+import { newAnswerKey, newPromptKey, uploadAnswer, uploadPrompt } from "@/lib/storage";
 import { normalizeTelemetry, PayloadError, type NormalizedRun } from "@/lib/telemetry";
 
 export const runtime = "nodejs";
@@ -48,17 +48,21 @@ async function insertRun(run: NormalizedRun): Promise<boolean> {
     if (existing.rowCount) return false;
   }
 
-  // Upload the full answer to object storage; the row keeps a short preview
-  // plus the object key. If storage is unavailable, keep more of the text.
+  // Upload the full answer and the full user prompt to object storage; the row
+  // keeps short previews plus the object keys. If storage is unavailable, keep
+  // more of the text in the row instead of losing it.
   const answer = run.assistantResponse;
-  let answerKey: string | null = null;
-  if (answer) {
-    answerKey = newAnswerKey(run.conversationId);
-    if (!(await uploadAnswer(answerKey, answer))) answerKey = null;
-  }
-  const answerPreview = answer
-    ? answer.slice(0, answerKey ? 2_000 : 20_000)
-    : null;
+  const prompt = run.prompt;
+  const answerKey = answer ? newAnswerKey(run.conversationId) : null;
+  const promptKey = prompt ? newPromptKey(run.conversationId) : null;
+  const [answerStored, promptStored] = await Promise.all([
+    answerKey && answer ? uploadAnswer(answerKey, answer) : false,
+    promptKey && prompt ? uploadPrompt(promptKey, prompt) : false,
+  ]);
+  const storedAnswerKey = answerStored ? answerKey : null;
+  const storedPromptKey = promptStored ? promptKey : null;
+  const answerPreview = answer ? answer.slice(0, storedAnswerKey ? 2_000 : 20_000) : null;
+  const promptPreview = prompt ? prompt.slice(0, storedPromptKey ? 2_000 : 20_000) : null;
 
   const inserted = await pool.query(
     `INSERT INTO agent_runs (
@@ -68,11 +72,11 @@ async function insertRun(run: NormalizedRun): Promise<boolean> {
        turn_input_tokens, turn_cache_tokens, turn_output_tokens,
        session_input_tokens, session_cache_tokens, session_output_tokens,
        turn_tool_calls, session_tool_calls, termination_reason,
-       assistant_response, assistant_response_key
+       assistant_response, assistant_response_key, prompt_key
      ) VALUES (
        $1, $2, $3,
        coalesce($4, now()), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-       $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27
+       $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28
      )
      ON CONFLICT (event_id) WHERE event_id IS NOT NULL DO NOTHING
      RETURNING id`,
@@ -91,7 +95,7 @@ async function insertRun(run: NormalizedRun): Promise<boolean> {
       run.modelConfigured,
       run.modelsUsed,
       run.skillsUsed,
-      run.promptPreview,
+      promptPreview,
       run.wallTimeMs,
       run.turnInputTokens,
       run.turnCacheTokens,
@@ -103,7 +107,8 @@ async function insertRun(run: NormalizedRun): Promise<boolean> {
       run.sessionToolCalls,
       run.terminationReason,
       answerPreview,
-      answerKey,
+      storedAnswerKey,
+      storedPromptKey,
     ],
   );
   return inserted.rowCount != null ? inserted.rowCount > 0 : inserted.rows.length > 0;
@@ -121,7 +126,9 @@ export async function POST(req: NextRequest) {
   }
 
   const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) {
+  // Byte length, not `raw.length`: the limit is about request size, and a
+  // multibyte prompt/answer would otherwise pass the check as fewer "chars".
+  if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
     return NextResponse.json({ ok: false, error: "Payload too large" }, { status: 413 });
   }
 
