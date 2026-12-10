@@ -3,6 +3,7 @@ import { AnalyzeSessionButton } from "@/components/AnalyzeSessionButton";
 import { SkillChips } from "@/components/SkillChips";
 import { StatCard } from "@/components/StatCard";
 import { StatusBadge } from "@/components/StatusBadge";
+import { CollapsibleText } from "@/components/CollapsibleText";
 import { LocalDateTime, LocalTimeRange } from "@/components/LocalDateTime";
 import { formatDuration, formatTokens, resolveTurnStartIso, shortId } from "@/lib/format";
 import { getSessionTurns } from "@/lib/queries";
@@ -70,7 +71,9 @@ export default async function SessionDetailPage({
           ← All sessions
         </Link>
         <div className="eyebrow session-eyebrow">Session / {shortId(id, 12)}</div>
-        <h1 className="session-title">{first.prompt || "Untitled session"}</h1>
+        <h1 className="session-title" title={first.prompt || undefined}>
+          {first.prompt || "Untitled session"}
+        </h1>
         <div className="session-meta">
           <span className="session-user">{first.user}</span>
           <span className="sep">·</span>
@@ -153,11 +156,15 @@ export default async function SessionDetailPage({
                   </span>
                   <StatusBadge reason={t.terminationReason} />
                 </div>
-                <div className="timeline-prompt">
-                  {t.prompt || <span className="dim">No prompt captured</span>}
-                </div>
+                {t.prompt ? (
+                  <CollapsibleText text={t.prompt} className="timeline-prompt" />
+                ) : (
+                  <div className="timeline-prompt">
+                    <span className="dim">No prompt captured</span>
+                  </div>
+                )}
                 {t.assistantResponse ? (
-                  <div className="timeline-response">{t.assistantResponse}</div>
+                  <CollapsibleText text={t.assistantResponse} className="timeline-response" />
                 ) : null}
                 <div className="timeline-skills">
                   <SkillChips skills={t.skills} max={8} />

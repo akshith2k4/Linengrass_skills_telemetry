@@ -824,6 +824,11 @@ td.num {
   line-height: 1.25;
   font-weight: 600;
   letter-spacing: -0.02em;
+  /* The title is the first prompt, which can be thousands of characters. */
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .session-meta {
@@ -993,6 +998,50 @@ td.num {
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--accent);
+}
+
+/* Collapsed long prompt/response (components/CollapsibleText): a few lines
+   with a fade, expanded into a scrollable block. */
+.collapsible-body {
+  max-height: 7.5rem;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, black 55%, transparent 98%);
+  mask-image: linear-gradient(to bottom, black 55%, transparent 98%);
+}
+
+.collapsible-body.is-open {
+  max-height: 24rem;
+  overflow-y: auto;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.read-more-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-top: 7px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.read-more-btn:hover {
+  border-color: rgba(201, 242, 106, 0.55);
+  background: var(--accent-wash);
+}
+
+.read-more-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .timeline-skills {
