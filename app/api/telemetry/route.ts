@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { after, NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getPool, hasDatabase } from "@/lib/db";
 import { newAnswerKey, uploadAnswer } from "@/lib/storage";
 import { normalizeTelemetry, PayloadError, type NormalizedRun } from "@/lib/telemetry";
@@ -32,7 +32,22 @@ function isAuthorized(req: NextRequest): boolean {
   });
 }
 
-async function insertRun(run: NormalizedRun): Promise<void> {
+/**
+ * Inserts one turn. Returns true when a row was inserted, false when the
+ * event_id was already stored (a retried POST) — the unique partial index on
+ * event_id is the guard, so concurrent duplicates cannot slip through either.
+ * Runs without an event_id (old clients) always insert.
+ */
+async function insertRun(run: NormalizedRun): Promise<boolean> {
+  const pool = getPool();
+  if (run.eventId) {
+    // Fast path for the common retry case: skip the storage upload entirely.
+    const existing = await pool.query("SELECT 1 FROM agent_runs WHERE event_id = $1 LIMIT 1", [
+      run.eventId,
+    ]);
+    if (existing.rowCount) return false;
+  }
+
   // Upload the full answer to object storage; the row keeps a short preview
   // plus the object key. If storage is unavailable, keep more of the text.
   const answer = run.assistantResponse;
@@ -45,8 +60,9 @@ async function insertRun(run: NormalizedRun): Promise<void> {
     ? answer.slice(0, answerKey ? 2_000 : 20_000)
     : null;
 
-  await getPool().query(
+  const inserted = await pool.query(
     `INSERT INTO agent_runs (
+       event_id, turn_start_timestamp, timezone_offset_minutes,
        created_at, user_name, user_email, os_user, harness, repo, cwd, conversation_id,
        model_configured, models_used, skills_used, prompt_preview, wall_time_ms,
        turn_input_tokens, turn_cache_tokens, turn_output_tokens,
@@ -54,10 +70,16 @@ async function insertRun(run: NormalizedRun): Promise<void> {
        turn_tool_calls, session_tool_calls, termination_reason,
        assistant_response, assistant_response_key
      ) VALUES (
-       coalesce($1, now()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-       $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24
-     )`,
+       $1, $2, $3,
+       coalesce($4, now()), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+       $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27
+     )
+     ON CONFLICT (event_id) WHERE event_id IS NOT NULL DO NOTHING
+     RETURNING id`,
     [
+      run.eventId,
+      run.turnStartTimestamp,
+      run.timezoneOffsetMinutes,
       run.createdAt,
       run.userName,
       run.userEmail,
@@ -84,6 +106,7 @@ async function insertRun(run: NormalizedRun): Promise<void> {
       answerKey,
     ],
   );
+  return inserted.rowCount != null ? inserted.rowCount > 0 : inserted.rows.length > 0;
 }
 
 export async function POST(req: NextRequest) {
@@ -111,7 +134,7 @@ export async function POST(req: NextRequest) {
 
   let run: NormalizedRun;
   try {
-    run = normalizeTelemetry(body);
+    run = normalizeTelemetry(body, req.headers.get("x-event-id"));
   } catch (err) {
     if (err instanceof PayloadError) {
       return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
@@ -119,17 +142,19 @@ export async function POST(req: NextRequest) {
     throw err;
   }
 
-  // Respond 202 immediately; the insert finishes after the response is sent,
-  // so a cold database can never make the local hook time out.
-  after(async () => {
-    try {
-      await insertRun(run);
-    } catch (err) {
-      console.error("[telemetry] failed to store run", err);
-    }
-  });
-
-  return NextResponse.json({ ok: true, accepted: true }, { status: 202 });
+  // Insert before responding so a retried POST can be answered truthfully
+  // (`duplicate: true`, no second row). A failed insert returns 5xx so the
+  // hook's retry/spool logic can try again instead of losing the turn.
+  try {
+    const inserted = await insertRun(run);
+    return NextResponse.json({ ok: true, accepted: true, duplicate: !inserted }, { status: 202 });
+  } catch (err) {
+    console.error("[telemetry] failed to store run", err);
+    return NextResponse.json(
+      { ok: false, error: "Failed to store telemetry; retry later" },
+      { status: 503 },
+    );
+  }
 }
 
 export async function GET() {

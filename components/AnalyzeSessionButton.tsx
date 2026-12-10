@@ -334,12 +334,15 @@ function AnalysisReportView({ analysis }: { analysis: SessionAnalysis }) {
             </div>
           </div>
           <div className="ai-cost-card">
-            <div className="ai-cost-label">Wall time</div>
+            <div className="ai-cost-label">Sum of turn wall times</div>
             <div className="ai-cost-value">
               {metrics.wallTimeMs == null ? "–" : formatDuration(metrics.wallTimeMs)}
             </div>
             <div className="ai-cost-sub">
               {metrics.turns} turns · {metrics.toolCalls} tools
+              {(metrics.unknownWallTurns ?? 0) > 0
+                ? ` · ${metrics.unknownWallTurns} unknown`
+                : ""}
             </div>
           </div>
           <div className="ai-cost-card">

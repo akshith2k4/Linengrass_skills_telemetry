@@ -83,16 +83,18 @@ function clampText(value: string, limit: number): string {
   return `${value.slice(0, Math.max(0, limit - 18)).trimEnd()} … [truncated]`;
 }
 
-function stamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
+/** Turn start for ordering/digest: explicit start, else end − wall, else the end. */
+function turnStartMs(turn: SessionTurn): number {
+  const start = turn.turnStartAt ? Date.parse(turn.turnStartAt) : NaN;
+  if (Number.isFinite(start)) return start;
+  const end = Date.parse(turn.createdAt);
+  if (Number.isFinite(end) && turn.wallTimeMs != null) return end - turn.wallTimeMs;
+  return Number.isFinite(end) ? end : 0;
+}
+
+function stampRange(turn: SessionTurn): string {
+  const startIso = new Date(turnStartMs(turn)).toISOString();
+  return startIso === turn.createdAt ? turn.createdAt : `${startIso} → ${turn.createdAt}`;
 }
 
 export function sessionMetrics(turns: SessionTurn[]): AnalysisMetrics {
@@ -101,11 +103,14 @@ export function sessionMetrics(turns: SessionTurn[]): AnalysisMetrics {
   let outputTokens = 0;
   let wallTimeMs = 0;
   let hasWall = false;
+  let unknownWallTurns = 0;
   let toolCalls = 0;
   let errorTurns = 0;
   let canceledTurns = 0;
 
   for (const turn of turns) {
+    // Per-turn fields sum correctly. Cumulative session_* fields are NOT
+    // summed here — they repeat the running total on every record.
     inputTokens += turn.inputTokens;
     cacheTokens += turn.cacheTokens;
     outputTokens += turn.outputTokens;
@@ -113,10 +118,22 @@ export function sessionMetrics(turns: SessionTurn[]): AnalysisMetrics {
     if (turn.wallTimeMs != null) {
       wallTimeMs += turn.wallTimeMs;
       hasWall = true;
+    } else {
+      unknownWallTurns += 1;
     }
     const reason = (turn.terminationReason ?? "").toUpperCase();
     if (reason === "ERROR") errorTurns += 1;
     if (reason === "USER_CANCELED") canceledTurns += 1;
+  }
+
+  const knownWallMs = hasWall ? wallTimeMs : null;
+  let sessionSpanMs: number | null = null;
+  if (turns.length) {
+    const firstStart = Math.min(...turns.map(turnStartMs));
+    const lastActive = Math.max(...turns.map((t) => Date.parse(t.createdAt)));
+    if (Number.isFinite(firstStart) && Number.isFinite(lastActive)) {
+      sessionSpanMs = Math.max(0, lastActive - firstStart);
+    }
   }
 
   return {
@@ -125,7 +142,11 @@ export function sessionMetrics(turns: SessionTurn[]): AnalysisMetrics {
     cacheTokens,
     outputTokens,
     totalTokens: inputTokens + cacheTokens + outputTokens,
-    wallTimeMs: hasWall ? wallTimeMs : null,
+    wallTimeMs: knownWallMs,
+    unknownWallTurns,
+    sessionSpanMs,
+    betweenTurnsMs:
+      sessionSpanMs == null ? null : Math.max(0, sessionSpanMs - (knownWallMs ?? 0)),
     toolCalls,
     errorTurns,
     canceledTurns,
@@ -136,7 +157,11 @@ function metricsBlock(metrics: AnalysisMetrics): string {
   return [
     `turns: ${metrics.turns}`,
     `tokens: ${metrics.totalTokens} total (${metrics.inputTokens} input, ${metrics.cacheTokens} cache, ${metrics.outputTokens} output)`,
-    `wall time: ${metrics.wallTimeMs == null ? "not reported" : `${metrics.wallTimeMs} ms`}`,
+    `wall time (sum of turns): ${metrics.wallTimeMs == null ? "not reported" : `${metrics.wallTimeMs} ms`}${
+      metrics.unknownWallTurns ? ` (${metrics.unknownWallTurns} turn(s) unknown)` : ""
+    }`,
+    `session span: ${metrics.sessionSpanMs == null ? "not reported" : `${metrics.sessionSpanMs} ms`}`,
+    `time between turns: ${metrics.betweenTurnsMs == null ? "not reported" : `${metrics.betweenTurnsMs} ms`}`,
     `tool calls: ${metrics.toolCalls}`,
     `error turns: ${metrics.errorTurns}`,
     `canceled turns: ${metrics.canceledTurns}`,
@@ -168,7 +193,7 @@ function transcriptBlock(turns: SessionTurn[]): string {
       : "[no assistant answer captured]";
 
     return [
-      `### Turn ${String(index + 1).padStart(2, "0")} · ${stamp(turn.createdAt)} · ${flags}`,
+      `### Turn ${String(index + 1).padStart(2, "0")} · ${stampRange(turn)} · ${flags}`,
       `Prompt: ${prompt}`,
       `Answer: ${answer}`,
     ].join("\n");
@@ -320,8 +345,8 @@ repo: ${first.repo ?? "not reported"}
 harness: ${first.harness}
 models: ${models.join(", ") || "not reported"}
 skills: ${skills.join(", ") || "not reported"}
-started: ${first.createdAt}
-last active: ${last.createdAt}
+started: ${new Date(Math.min(...turns.map(turnStartMs))).toISOString()}
+last active: ${turns.reduce((max, t) => (t.createdAt > max ? t.createdAt : max), last.createdAt)}
 
 MEASURED METRICS (authoritative)
 ${metricsBlock(metrics)}

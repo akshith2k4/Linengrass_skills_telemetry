@@ -3,7 +3,8 @@ import { AnalyzeSessionButton } from "@/components/AnalyzeSessionButton";
 import { SkillChips } from "@/components/SkillChips";
 import { StatCard } from "@/components/StatCard";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatDateTime, formatDuration, formatTokens, shortId } from "@/lib/format";
+import { LocalDateTime, LocalTimeRange } from "@/components/LocalDateTime";
+import { formatDuration, formatTokens, resolveTurnStartIso, shortId } from "@/lib/format";
 import { getSessionTurns } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -38,8 +39,24 @@ export default async function SessionDetailPage({
   const last = turns[turns.length - 1];
   const skills = [...new Set(turns.flatMap((t) => t.skills))];
   const models = [...new Set(turns.flatMap((t) => t.models))];
+  // Session window: earliest turn START → latest turn END, kept separate from
+  // the sum of turn durations below (which excludes the gaps between turns).
+  const firstStartIso =
+    resolveTurnStartIso(first.createdAt, first.turnStartAt, first.wallTimeMs) ?? first.createdAt;
+  const lastActiveIso = turns.reduce(
+    (latest, t) => (t.createdAt > latest ? t.createdAt : latest),
+    last.createdAt,
+  );
+  const sessionSpanMs = Math.max(
+    0,
+    Date.parse(lastActiveIso) - Date.parse(firstStartIso),
+  );
   const totalWallMs = turns.reduce((acc, t) => acc + (t.wallTimeMs ?? 0), 0);
   const hasWall = turns.some((t) => t.wallTimeMs != null);
+  const unknownWallTurns = turns.filter((t) => t.wallTimeMs == null).length;
+  const betweenTurnsMs = Math.max(0, sessionSpanMs - totalWallMs);
+  // Per-turn tokens/tool calls sum correctly; session_* are cumulative on
+  // every record, so a session total must come from the latest turn only.
   const totalInput = turns.reduce((acc, t) => acc + t.inputTokens, 0);
   const totalCache = turns.reduce((acc, t) => acc + t.cacheTokens, 0);
   const totalOutput = turns.reduce((acc, t) => acc + t.outputTokens, 0);
@@ -71,19 +88,38 @@ export default async function SessionDetailPage({
           <SkillChips skills={skills} max={12} />
         </div>
         <div className="session-window">
-          Started {formatDateTime(first.createdAt)} · last active {formatDateTime(last.createdAt)}
+          Started <LocalDateTime value={firstStartIso} /> · last active{" "}
+          <LocalDateTime value={lastActiveIso} />
         </div>
         <div className="session-actions">
           <AnalyzeSessionButton conversationId={id} turnCount={turns.length} variant="header" />
         </div>
       </div>
 
-      <section className="kpis kpis-3">
+      <section className="kpis kpis-5">
         <StatCard label="Turns" value={String(turns.length)} sub={`${totalTools} tool calls`} />
         <StatCard
-          label="Wall time"
+          label="Session span"
+          value={formatDuration(sessionSpanMs)}
+          sub="first turn start → last active"
+        />
+        <StatCard
+          label="Sum of turn wall times"
           value={hasWall ? formatDuration(totalWallMs) : "–"}
-          sub="sum of all turns"
+          sub={
+            unknownWallTurns > 0
+              ? `${unknownWallTurns} turn${unknownWallTurns === 1 ? "" : "s"} unknown`
+              : "turn durations only · excludes gaps"
+          }
+        />
+        <StatCard
+          label="Time between turns"
+          value={formatDuration(betweenTurnsMs)}
+          sub={
+            unknownWallTurns > 0
+              ? "span − known wall sum · includes unknown time"
+              : "session span − wall-time sum"
+          }
         />
         <StatCard
           label="Tokens"
@@ -102,14 +138,19 @@ export default async function SessionDetailPage({
         </div>
         <ol className="timeline">
           {turns.map((t, i) => (
-            <li key={t.id} className="timeline-item">
+            <li key={t.eventId ?? t.id} className="timeline-item">
               <div className="timeline-rail">
                 <span className="timeline-dot" />
               </div>
               <div className="timeline-body">
                 <div className="timeline-top">
                   <span className="timeline-turn">Turn {String(i + 1).padStart(2, "0")}</span>
-                  <span className="timeline-time">{formatDateTime(t.createdAt)}</span>
+                  <span className="timeline-time">
+                    <LocalTimeRange
+                      start={resolveTurnStartIso(t.createdAt, t.turnStartAt, t.wallTimeMs)}
+                      end={t.createdAt}
+                    />
+                  </span>
                   <StatusBadge reason={t.terminationReason} />
                 </div>
                 <div className="timeline-prompt">
@@ -133,7 +174,7 @@ export default async function SessionDetailPage({
                 <div className="timeline-metrics">
                   <span>
                     <span className="metric-label">wall</span>
-                    {formatDuration(t.wallTimeMs)}
+                    {t.wallTimeMs == null ? "unknown" : formatDuration(t.wallTimeMs)}
                   </span>
                   <span>
                     <span className="metric-label">in</span>

@@ -48,15 +48,30 @@ the key as `x-api-key` or `Authorization: Bearer ...` instead.
 
 ## Ingest API
 
-`POST /api/telemetry` validates and normalizes the hook payload, then returns
-`202 Accepted` immediately; the insert happens after the response so a cold
-database can never make the hook time out.
+`POST /api/telemetry` validates and normalizes the hook payload, inserts the
+turn, and returns `202 Accepted`. Re-sending the same turn is safe: when the
+payload carries `event_id` (or an `x-event-id` header), a partial unique index
+on `event_id` makes the insert a no-op and the response is
+`{ "ok": true, "duplicate": true }` with no second row. Payloads without an
+`event_id` (old hooks) still insert normally with a NULL `event_id`.
+
+Timestamps are stored as UTC; the dashboard converts them to each viewer's
+local timezone (with seconds and zone name) and shows a turn as
+start → end, using `turn_start_timestamp` when present and
+`timestamp − wall_time_ms` otherwise. Session headers report the session span
+(first turn start → last active), the sum of turn wall times, and the time
+between turns separately; turns with unknown wall time are counted, not
+silently treated as zero. Per-turn tokens/tool calls are summed, while
+cumulative `session_*` totals are read from the latest record only.
 
 Accepted shape (all fields optional except the body being a JSON object):
 
 ```json
 {
-  "timestamp": "2026-12-07T13:33:00+00:00",
+  "event_id": "9f1c…-stable-per-turn-id",
+  "timestamp": "2026-12-10T07:43:02.877Z",
+  "turn_start_timestamp": "2026-12-10T07:43:01.588Z",
+  "timezone_offset_minutes": 330,
   "user": "akshith",
   "user_email": "akshith@linengrass.dev",
   "os_user": "akshith",
@@ -169,6 +184,8 @@ need migrations.
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run migrate` | Apply `db/schema.sql` |
 | `npm run seed` | Insert demo turns (`-- --reset` to truncate first) |
+| `npm run dedupe` | List pre-`event_id` duplicate turns (dry run) |
+| `npm run dedupe -- --delete` | Back up later duplicates to `backups/*.json`, then delete them |
 
 ## Deploy notes
 

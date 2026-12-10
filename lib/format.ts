@@ -43,17 +43,95 @@ export function timeAgo(iso: string | null | undefined): string {
   return `${mo}mo ago`;
 }
 
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "–";
+function parseIso(iso: string | null | undefined): Date | null {
+  if (!iso) return null;
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "–";
-  return new Intl.DateTimeFormat("en-US", {
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Full local date + time with seconds and zone name, e.g.
+ * "Dec 10, 2026, 11:58:05 AM IST" for 2026-12-10T06:28:05Z in Asia/Kolkata.
+ * `undefined` locale/zone = the viewer's browser zone when run on the client.
+ *
+ * Component options are used deliberately: combining dateStyle/timeStyle
+ * with timeZoneName throws "Invalid option" in V8/Chrome, so the equivalent
+ * medium date + medium time is spelled out field by field.
+ */
+export function formatDateTime(iso: string | null | undefined): string {
+  const d = parseIso(iso);
+  if (!d) return "–";
+  return new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
     month: "short",
     day: "numeric",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
-    hour12: false,
+    second: "2-digit",
+    timeZoneName: "short",
   }).format(d);
+}
+
+/** Local time with seconds and zone name, e.g. "11:58:05 AM IST". */
+export function formatTime(iso: string | null | undefined): string {
+  const d = parseIso(iso);
+  if (!d) return "–";
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "short",
+  }).format(d);
+}
+
+function sameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+/**
+ * "11:58:05 AM – 11:58:25 AM IST" for a turn start → end on the same local day;
+ * full dates on both ends when the turn crosses local midnight.
+ * A null start (unknown) degrades to the end time alone.
+ */
+export function formatTimeRange(
+  startIso: string | null | undefined,
+  endIso: string | null | undefined,
+): string {
+  const end = parseIso(endIso);
+  if (!end) return "–";
+  const start = parseIso(startIso);
+  if (!start || start.getTime() === end.getTime()) return formatTime(endIso);
+  if (sameLocalDay(start, end)) {
+    const startPart = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" }).format(start);
+    return `${startPart} – ${formatTime(endIso)}`;
+  }
+  const startPart = new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "medium",
+  }).format(start);
+  return `${startPart} – ${formatDateTime(endIso)}`;
+}
+
+/**
+ * Turn start per spec: explicit `turn_start_timestamp` when present, else
+ * derived as end − wall_time_ms, else null (unknown — never guess the end).
+ */
+export function resolveTurnStartIso(
+  timestampIso: string | null | undefined,
+  turnStartIso: string | null | undefined,
+  wallTimeMs: number | null | undefined,
+): string | null {
+  if (parseIso(turnStartIso)) return turnStartIso as string;
+  const end = parseIso(timestampIso);
+  if (!end) return null;
+  if (wallTimeMs != null && Number.isFinite(wallTimeMs) && wallTimeMs >= 0) {
+    return new Date(end.getTime() - wallTimeMs).toISOString();
+  }
+  return null;
 }
 
 export function shortId(id: string, length = 8): string {

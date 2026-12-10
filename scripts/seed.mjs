@@ -148,7 +148,13 @@ for (let s = 0; s < SESSION_COUNT; s++) {
             ? "USER_CANCELED"
             : "ERROR";
 
+    const wallTimeMs =
+      termination === "USER_CANCELED" ? randInt(800, 20_000) : randInt(2_500, 320_000);
+
     rows.push([
+      randomUUID(), // event_id
+      new Date(createdAt.getTime() - wallTimeMs), // turn_start_timestamp
+      -new Date().getTimezoneOffset(), // timezone_offset_minutes (IST = 330)
       createdAt,
       user.name,
       user.email,
@@ -161,7 +167,7 @@ for (let s = 0; s < SESSION_COUNT; s++) {
       [model],
       skills,
       t === 0 ? sessionPrompt : PROMPTS[randInt(0, PROMPTS.length - 1)],
-      termination === "USER_CANCELED" ? randInt(800, 20_000) : randInt(2_500, 320_000),
+      wallTimeMs,
       input,
       cache,
       output,
@@ -176,6 +182,7 @@ for (let s = 0; s < SESSION_COUNT; s++) {
 }
 
 const INSERT = `INSERT INTO agent_runs (
+  event_id, turn_start_timestamp, timezone_offset_minutes,
   created_at, user_name, user_email, os_user, harness, repo, cwd, conversation_id,
   model_configured, models_used, skills_used, prompt_preview, wall_time_ms,
   turn_input_tokens, turn_cache_tokens, turn_output_tokens,
@@ -183,7 +190,7 @@ const INSERT = `INSERT INTO agent_runs (
   turn_tool_calls, session_tool_calls, termination_reason
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-  $14, $15, $16, $17, $18, $19, $20, $21, $22
+  $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25
 )`;
 
 const client = new pg.Client({ connectionString, ssl });

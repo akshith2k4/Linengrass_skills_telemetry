@@ -21,7 +21,9 @@ export function SessionsTable({ rows, index }: { rows: SessionRow[]; index?: str
               <th className="hide-md">Harness</th>
               <th className="hide-md">Skills</th>
               <th className="num">Turns</th>
-              <th className="num">Wall</th>
+              <th className="num" title="Sum of turn wall times (excludes gaps between turns)">
+                Wall (sum)
+              </th>
               <th className="num hide-sm">Tokens</th>
               <th>Status</th>
               <th className="num hide-sm">Last active</th>
@@ -56,7 +58,19 @@ export function SessionsTable({ rows, index }: { rows: SessionRow[]; index?: str
                     <SkillChips skills={s.skillsUsed} max={2} />
                   </td>
                   <td className="num">{s.turnCount}</td>
-                  <td className="num">{formatDuration(s.totalWallMs)}</td>
+                  <td
+                    className="num"
+                    title={`Sum of turn wall times${
+                      s.sessionSpanMs != null
+                        ? ` · session span ${formatDuration(s.sessionSpanMs)}`
+                        : ""
+                    }`}
+                  >
+                    {formatDuration(s.totalWallMs)}
+                    {(s.unknownWallTurns ?? 0) > 0 ? (
+                      <span className="dim"> ({s.unknownWallTurns} unknown)</span>
+                    ) : null}
+                  </td>
                   <td className="num hide-sm">{formatTokens(s.totalTokens)}</td>
                   <td>
                     <StatusBadge reason={s.lastStatus} />

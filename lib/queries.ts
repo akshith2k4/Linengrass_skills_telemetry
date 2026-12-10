@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/db";
+import { resolveTurnStartIso } from "@/lib/format";
 import { readAnswer } from "@/lib/storage";
 import type {
   FilterOptions,
@@ -91,22 +92,37 @@ export async function getSessions(filters: Filters): Promise<SessionRow[]> {
   const { sql, params } = filterClause(filters);
   const { rows } = await getPool().query(
     `WITH filtered AS (
-       SELECT * FROM agent_runs WHERE ${sql}
+       SELECT *,
+         COALESCE(
+           turn_start_timestamp,
+           created_at - (wall_time_ms * interval '1 millisecond'),
+           created_at
+         ) AS resolved_turn_start
+       FROM agent_runs WHERE ${sql}
      ),
      sessions AS (
        SELECT
          conversation_id,
-         (array_agg(user_name ORDER BY created_at DESC))[1] AS user_name,
-         (array_agg(repo ORDER BY created_at DESC))[1] AS repo,
-         (array_agg(harness ORDER BY created_at DESC))[1] AS harness,
-         (array_agg(prompt_preview ORDER BY created_at ASC)
+         (array_agg(user_name ORDER BY created_at DESC, id DESC))[1] AS user_name,
+         (array_agg(repo ORDER BY created_at DESC, id DESC))[1] AS repo,
+         (array_agg(harness ORDER BY created_at DESC, id DESC))[1] AS harness,
+         (array_agg(prompt_preview ORDER BY resolved_turn_start ASC, created_at ASC)
             FILTER (WHERE prompt_preview IS NOT NULL))[1] AS first_prompt,
-         (array_agg(termination_reason ORDER BY created_at DESC)
+         (array_agg(termination_reason ORDER BY created_at DESC, id DESC)
             FILTER (WHERE termination_reason IS NOT NULL))[1] AS last_status,
          count(*)::int AS turn_count,
          sum(wall_time_ms)::float8 AS total_wall_ms,
+         count(*) FILTER (WHERE wall_time_ms IS NULL)::int AS unknown_wall_turns,
+         (extract(epoch FROM max(created_at) - min(resolved_turn_start)) * 1000)::float8 AS session_span_ms,
          sum(turn_input_tokens + turn_cache_tokens + turn_output_tokens)::float8 AS total_tokens,
-         min(created_at) AS started_at,
+         sum(turn_tool_calls)::float8 AS total_tool_calls,
+         -- Cumulative session totals come from the LATEST record only; summing
+         -- session_* across records would count the same tokens many times.
+         (array_agg(session_input_tokens ORDER BY created_at DESC, id DESC))[1] AS session_input_tokens,
+         (array_agg(session_cache_tokens ORDER BY created_at DESC, id DESC))[1] AS session_cache_tokens,
+         (array_agg(session_output_tokens ORDER BY created_at DESC, id DESC))[1] AS session_output_tokens,
+         (array_agg(session_tool_calls ORDER BY created_at DESC, id DESC))[1] AS session_tool_calls,
+         min(resolved_turn_start) AS started_at,
          max(created_at) AS last_active_at
        FROM filtered
        GROUP BY conversation_id
@@ -132,7 +148,14 @@ export async function getSessions(filters: Filters): Promise<SessionRow[]> {
        coalesce(sk.skills, '{}'::text[]) AS skills_used,
        s.turn_count,
        s.total_wall_ms,
+       s.unknown_wall_turns,
+       s.session_span_ms,
        s.total_tokens,
+       s.total_tool_calls,
+       s.session_input_tokens,
+       s.session_cache_tokens,
+       s.session_output_tokens,
+       s.session_tool_calls,
        s.first_prompt,
        s.last_status,
        s.started_at,
@@ -144,42 +167,69 @@ export async function getSessions(filters: Filters): Promise<SessionRow[]> {
      LIMIT 100`,
     params,
   );
-  return rows.map((r) => ({
-    conversationId: String(r.conversation_id),
-    userName: String(r.user_name),
-    repo: (r.repo as string | null) ?? null,
-    harness: String(r.harness),
-    modelsUsed: Array.isArray(r.models_used) ? (r.models_used as string[]) : [],
-    skillsUsed: Array.isArray(r.skills_used) ? (r.skills_used as string[]) : [],
-    turnCount: num(r.turn_count),
-    totalWallMs: numOrNull(r.total_wall_ms),
-    totalTokens: num(r.total_tokens),
-    firstPrompt: (r.first_prompt as string | null) ?? null,
-    lastStatus: (r.last_status as string | null) ?? null,
-    startedAt: toIso(r.started_at) ?? new Date(0).toISOString(),
-    lastActiveAt: toIso(r.last_active_at) ?? new Date(0).toISOString(),
-  }));
+  return rows.map((r) => {
+    const totalWallMs = numOrNull(r.total_wall_ms);
+    const sessionSpanMs = numOrNull(r.session_span_ms);
+    return {
+      conversationId: String(r.conversation_id),
+      userName: String(r.user_name),
+      repo: (r.repo as string | null) ?? null,
+      harness: String(r.harness),
+      modelsUsed: Array.isArray(r.models_used) ? (r.models_used as string[]) : [],
+      skillsUsed: Array.isArray(r.skills_used) ? (r.skills_used as string[]) : [],
+      turnCount: num(r.turn_count),
+      totalWallMs,
+      unknownWallTurns: num(r.unknown_wall_turns),
+      sessionSpanMs,
+      betweenTurnsMs:
+        sessionSpanMs == null
+          ? null
+          : Math.max(0, Math.round(sessionSpanMs - (totalWallMs ?? 0))),
+      totalTokens: num(r.total_tokens),
+      sessionTokens:
+        num(r.session_input_tokens) + num(r.session_cache_tokens) + num(r.session_output_tokens),
+      totalToolCalls: num(r.total_tool_calls),
+      sessionToolCalls: num(r.session_tool_calls),
+      firstPrompt: (r.first_prompt as string | null) ?? null,
+      lastStatus: (r.last_status as string | null) ?? null,
+      startedAt: toIso(r.started_at) ?? new Date(0).toISOString(),
+      lastActiveAt: toIso(r.last_active_at) ?? new Date(0).toISOString(),
+    };
+  });
 }
 
 export async function getSessionTurns(conversationId: string): Promise<SessionTurn[]> {
   const { rows } = await getPool().query(
     `SELECT
-       id, created_at, user_name, harness, repo, prompt_preview, assistant_response,
+       id, event_id, created_at, turn_start_timestamp, timezone_offset_minutes,
+       user_name, harness, repo, prompt_preview, assistant_response,
        assistant_response_key, skills_used, models_used,
        wall_time_ms, turn_input_tokens, turn_cache_tokens, turn_output_tokens,
-       turn_tool_calls, termination_reason
+       session_input_tokens, session_cache_tokens, session_output_tokens,
+       turn_tool_calls, session_tool_calls, termination_reason
      FROM agent_runs
      WHERE conversation_id = $1
-     ORDER BY created_at ASC, id ASC`,
+     ORDER BY
+       COALESCE(
+         turn_start_timestamp,
+         created_at - (wall_time_ms * interval '1 millisecond'),
+         created_at
+       ) ASC,
+       created_at ASC, id ASC`,
     [conversationId],
   );
   const turns = rows.map((r) => {
     const inputTokens = num(r.turn_input_tokens);
     const cacheTokens = num(r.turn_cache_tokens);
     const outputTokens = num(r.turn_output_tokens);
+    const createdAt = toIso(r.created_at) ?? new Date(0).toISOString();
+    const wallTimeMs = numOrNull(r.wall_time_ms);
     return {
       id: String(r.id),
-      createdAt: toIso(r.created_at) ?? new Date(0).toISOString(),
+      eventId: (r.event_id as string | null) ?? null,
+      createdAt,
+      turnStartAt: resolveTurnStartIso(createdAt, toIso(r.turn_start_timestamp), wallTimeMs),
+      timezoneOffsetMinutes: numOrNull(r.timezone_offset_minutes),
       user: String(r.user_name),
       harness: String(r.harness),
       repo: (r.repo as string | null) ?? null,
@@ -187,12 +237,16 @@ export async function getSessionTurns(conversationId: string): Promise<SessionTu
       assistantResponse: (r.assistant_response as string | null) ?? null,
       skills: Array.isArray(r.skills_used) ? (r.skills_used as string[]) : [],
       models: Array.isArray(r.models_used) ? (r.models_used as string[]) : [],
-      wallTimeMs: numOrNull(r.wall_time_ms),
+      wallTimeMs,
       inputTokens,
       cacheTokens,
       outputTokens,
       totalTokens: inputTokens + cacheTokens + outputTokens,
       toolCalls: num(r.turn_tool_calls),
+      sessionInputTokens: num(r.session_input_tokens),
+      sessionCacheTokens: num(r.session_cache_tokens),
+      sessionOutputTokens: num(r.session_output_tokens),
+      sessionToolCalls: num(r.session_tool_calls),
       terminationReason: (r.termination_reason as string | null) ?? null,
     };
   });

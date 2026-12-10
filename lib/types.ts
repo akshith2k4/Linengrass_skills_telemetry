@@ -31,17 +31,40 @@ export type SessionRow = {
   modelsUsed: string[];
   skillsUsed: string[];
   turnCount: number;
+  /** Sum of known turn wall times only (null wall times excluded). */
   totalWallMs: number | null;
+  /** Turns whose wall_time_ms was never reported. */
+  unknownWallTurns?: number;
+  /** Earliest resolved turn start → latest timestamp. */
+  sessionSpanMs?: number | null;
+  /** sessionSpanMs − totalWallMs; includes unknown turn time when unknownWallTurns > 0. */
+  betweenTurnsMs?: number | null;
+  /** Sum of per-turn tokens (correct total). */
   totalTokens: number;
+  /** Latest record's cumulative session tokens — never summed across records. */
+  sessionTokens?: number;
+  /** Sum of per-turn tool calls (correct total). */
+  totalToolCalls?: number;
+  /** Latest record's cumulative session tool calls. */
+  sessionToolCalls?: number;
   firstPrompt: string | null;
   lastStatus: string | null;
+  /** Earliest turn start (turn_start_timestamp, else timestamp − wall_time_ms). */
   startedAt: string;
+  /** Latest timestamp (end of the last turn to finish). */
   lastActiveAt: string;
 };
 
 export type SessionTurn = {
   id: string;
+  /** Dedup key from the hook, when sent; use as React key ahead of `id`. */
+  eventId?: string | null;
+  /** End-of-turn timestamp (the hook's `timestamp`, stored in created_at). */
   createdAt: string;
+  /** Resolved turn start: turn_start_timestamp, else createdAt − wallTimeMs, else null. */
+  turnStartAt?: string | null;
+  /** Capture-zone offset in minutes (IST = 330); display converts to the viewer's zone. */
+  timezoneOffsetMinutes?: number | null;
   user: string;
   harness: string;
   repo: string | null;
@@ -55,6 +78,11 @@ export type SessionTurn = {
   outputTokens: number;
   totalTokens: number;
   toolCalls: number;
+  /** Cumulative session totals as reported on THIS record — use the latest turn's, never sum these. */
+  sessionInputTokens?: number;
+  sessionCacheTokens?: number;
+  sessionOutputTokens?: number;
+  sessionToolCalls?: number;
   terminationReason: string | null;
 };
 
@@ -211,7 +239,11 @@ export type AnalysisMetrics = {
   cacheTokens: number;
   outputTokens: number;
   totalTokens: number;
+  /** Sum of known turn wall times only. */
   wallTimeMs: number | null;
+  unknownWallTurns?: number;
+  sessionSpanMs?: number | null;
+  betweenTurnsMs?: number | null;
   toolCalls: number;
   errorTurns: number;
   canceledTurns: number;

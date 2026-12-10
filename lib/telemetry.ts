@@ -4,6 +4,12 @@
 // telemetry should never break an agent session.
 
 export type NormalizedRun = {
+  /** Stable per-turn id from the hook (body `event_id` or `x-event-id` header); null for old clients. */
+  eventId: string | null;
+  /** Real turn start (`turn_start_timestamp`), distinct from the end-of-turn `timestamp` in createdAt. */
+  turnStartTimestamp: Date | null;
+  /** Minutes ahead of UTC at capture time (e.g. 330 for IST); display still uses the viewer's zone. */
+  timezoneOffsetMinutes: number | null;
   createdAt: Date | null;
   userName: string;
   userEmail: string | null;
@@ -86,6 +92,19 @@ function parseDate(value: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Signed zone offset in minutes (IST = 330, PST = -480). Values outside ±14h are rejected. */
+function parseOffsetMinutes(value: unknown): number | null {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim()
+        ? Number(value)
+        : NaN;
+  if (!Number.isFinite(n)) return null;
+  const rounded = Math.round(n);
+  return rounded >= -840 && rounded <= 840 ? rounded : null;
+}
+
 function tokens(...sources: unknown[]): { input: number; cacheRead: number; output: number } {
   let input = 0;
   let cacheRead = 0;
@@ -107,7 +126,7 @@ function tokens(...sources: unknown[]): { input: number; cacheRead: number; outp
 
 export class PayloadError extends Error {}
 
-export function normalizeTelemetry(body: unknown): NormalizedRun {
+export function normalizeTelemetry(body: unknown, headerEventId?: string | null): NormalizedRun {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new PayloadError("Body must be a JSON object");
   }
@@ -119,6 +138,15 @@ export function normalizeTelemetry(body: unknown): NormalizedRun {
   const modelConfigured = firstStr(p.model_configured, p.modelConfigured, p.model, models[0]);
 
   return {
+    // Body wins over the header (spec: `event_id || x-event-id`); no event_id
+    // at all is fine — old clients keep inserting with a NULL event_id.
+    eventId: firstStr(p.event_id, p.eventId) ?? str(headerEventId, 500),
+    turnStartTimestamp: parseDate(
+      p.turn_start_timestamp ?? p.turnStartTimestamp ?? p.turn_start_at ?? p.turnStartAt,
+    ),
+    timezoneOffsetMinutes: parseOffsetMinutes(
+      p.timezone_offset_minutes ?? p.timezoneOffsetMinutes ?? p.tz_offset_minutes,
+    ),
     createdAt: parseDate(p.timestamp ?? p.created_at ?? p.createdAt),
     userName: firstStr(p.user, p.user_name, p.userName, p.os_user, p.osUser) ?? "unknown",
     userEmail: firstStr(p.user_email, p.userEmail),
